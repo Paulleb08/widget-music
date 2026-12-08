@@ -173,14 +173,17 @@ final class NowPlaying: ObservableObject {
             let file = coverDir.appendingPathComponent(p.id)
             let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             if let date, Date().timeIntervalSince(date) < 600 { continue }
-            if let data = playlistCover(p.id) { try? data.write(to: file) }
+            guard let cover = playlistCover(p.id) else { continue }
+            try? cover.data.write(to: file)
+            // A cover Music has not loaded yet: date the stand-in in the past so the next load retries it.
+            if !cover.done { try? FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: file.path) }
         }
         updateShown()
     }
 
     // Like Music's own playlist art: the covers of the first 4 different albums in a 2 x 2 mosaic,
-    // or the first track's cover when there are fewer than 4 albums.
-    private func playlistCover(_ id: String) -> Data? {
+    // or the first track's cover when there are fewer than 4 albums. `done` is false when a cover was missing.
+    private func playlistCover(_ id: String) -> (data: Data, done: Bool)? {
         let playlist = "(first user playlist whose persistent ID is \"\(id)\")"
         let albumsScript = """
         tell application id "\(music)"
@@ -195,12 +198,13 @@ final class NowPlaying: ObservableObject {
         guard let albums = osa(albumsScript)?.stringValue?.components(separatedBy: "\n") else { return nil }
         var seen = Set<String>()
         var picks = albums.indices.filter { seen.insert(albums[$0]).inserted }.prefix(4).map { $0 + 1 }
-        if picks.count < 4 { picks = [1] }
+        let wanted = picks.count < 4 ? 1 : 4
+        if wanted == 1 { picks = [1] }
         let covers = picks.compactMap { i in
             osa("tell application id \"\(music)\" to get raw data of artwork 1 of track \(i) of \(playlist)")?.data
         }
         guard let first = covers.first else { return nil }
-        guard covers.count == 4 else { return first }
+        guard covers.count == 4 else { return (first, covers.count == wanted) }
         let side = 600.0
         let mosaic = NSImage(size: NSSize(width: side, height: side))
         mosaic.lockFocus()
@@ -209,7 +213,9 @@ final class NowPlaying: ObservableObject {
                                                 width: side / 2, height: side / 2))
         }
         mosaic.unlockFocus()
-        return mosaic.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .png, properties: [:])
+        guard let png = mosaic.tiffRepresentation.flatMap({ NSBitmapImageRep(data: $0) })?
+            .representation(using: .png, properties: [:]) else { return nil }
+        return (png, true)
     }
 }
 

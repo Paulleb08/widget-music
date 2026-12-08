@@ -204,8 +204,14 @@ jobs:
           # Playlist art is Music's 2 x 2 mosaic (600 px) of the 4 albums, not one track's 300 px cover.
           ID=$(osascript -e 'tell application "Music" to return persistent ID of (first user playlist whose name is "CI")')
           COVER="$HOME/Library/Caches/local.musicwidget/$ID"
-          for i in $(seq 1 20); do [[ -f "$COVER" ]] && break; sleep 1; done
-          PX=$(sips -g pixelWidth "$COVER" 2>/dev/null | awk '/pixelWidth/ {print $2}'); echo "MOSAIC: $PX px"
+          # Music can take a while to load fresh artwork; the widget retries once a minute until it has all 4.
+          for i in $(seq 1 90); do
+            PX=$(sips -g pixelWidth "$COVER" 2>/dev/null | awk '/pixelWidth/ {print $2}'); [[ "$PX" == 600 ]] && break
+            # The widget only reloads on Music's notifications, and the playlist may have ended: replay it.
+            (( i % 30 == 0 )) && osascript -e 'tell application "Music" to play (first user playlist whose name is "CI")'
+            sleep 1
+          done
+          echo "MOSAIC: $PX px after ${i}s"
           [[ "$PX" == 600 ]] || { echo "FAIL: playlist art is not a mosaic"; exit 1; }
           # Pick the playlist in the menu: Liquid Glass, Coloré, Petit, Grand, Playlists affichées -> right -> first one.
           sleep 5  # let the widget finish talking to Music before driving its menu with keys
