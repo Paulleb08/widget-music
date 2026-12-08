@@ -53,6 +53,7 @@ cd ~/widget-music && git pull && ./build.sh
 - **Déplacer** : clique-glisse le widget.
 - **Contrôles et réglages** : passe la souris sur la cover.
 - **Changer de style ou de taille** : roue crantée ou clic droit → Liquid Glass / Coloré, Grand / Petit.
+- **Playlists** : quand Music est fermé, le widget montre jusqu'à 4 playlists (tes favorites par défaut) ; un clic en lance une en aléatoire. Pour choisir lesquelles : roue crantée → **Playlists affichées** (ouvre Music une fois pour charger la liste). Music ne laisse lire ni les éléments épinglés ni les images de playlist personnalisées : l'image est une mosaïque des pochettes de 4 albums, comme dans Music.
 - **Quitter** : roue crantée → Quitter.
 
 Le vrai effet Liquid Glass nécessite macOS 26 ; sur les versions plus anciennes, un flou translucide classique est utilisé.
