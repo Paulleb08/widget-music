@@ -204,7 +204,8 @@ let host = NSHostingView(rootView: WidgetView(np: NowPlaying()))
 let panel = Panel(
     contentRect: NSRect(origin: .zero, size: host.fittingSize),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-if #available(macOS 13, *) { host.sizingOptions = [] }  // window size is managed by fitWindow
+// Report the SwiftUI size (for fittingSize) without letting the hosting view resize the window itself.
+if #available(macOS 13, *) { host.sizingOptions = [.intrinsicContentSize] }
 panel.contentView = host
 panel.isOpaque = false
 panel.backgroundColor = .clear

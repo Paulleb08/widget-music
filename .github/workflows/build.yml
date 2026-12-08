@@ -127,7 +127,6 @@ jobs:
           [[ "$style" == color ]] || { echo "FAIL: style not changed by the menu"; exit 1; }
           ./mouse move 900 650; sleep 1; screencapture -x shot-color-live.png
           # Size through the same menu: Liquid Glass, Coloré, Petit, Moyen, Grand -> 5 downs.
-          w0=$(osascript -e 'tell application "System Events" to get size of window 1 of process "MusicWidget"' 2>/dev/null || true)
           ./mouse click 592 162; sleep 1; ./key 125 125 125 125 125; sleep 1; screencapture -x shot-size-menu.png
           ./key 36; sleep 2
           size=$(defaults read local.musicwidget size); echo "SIZE after menu: $size"
