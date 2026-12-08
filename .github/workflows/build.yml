@@ -143,7 +143,7 @@ jobs:
           ./mouse click $CX $CY; sleep 2; expect pause "paused | Test Track 1"
           screencapture -x shot-paused-hover.png
           ./mouse click $CX $CY; sleep 2; expect play "playing | Test Track 1"
-          ./mouse click $NEXT $CY; sleep 3; expect next "playing | Test Track 2"
+          ./mouse click $NEXT $CY; sleep 3; expect next "playing | Test Track [!1]"  # Music may import 2, 3, 4 in any order
           ./mouse move 900 700; sleep 1; screencapture -x shot-track2.png
           # Like Music's own button, "previous" restarts the track once it is a few seconds in.
           sleep 4
