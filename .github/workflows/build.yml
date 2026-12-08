@@ -84,6 +84,7 @@ jobs:
                   delay 0.5
               end repeat
               delay 1
+              set shuffle enabled to false  -- the test expects track 1 first
               play p
           end tell
           OSA
