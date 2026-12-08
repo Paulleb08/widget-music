@@ -208,7 +208,8 @@ jobs:
           PX=$(sips -g pixelWidth "$COVER" 2>/dev/null | awk '/pixelWidth/ {print $2}'); echo "MOSAIC: $PX px"
           [[ "$PX" == 600 ]] || { echo "FAIL: playlist art is not a mosaic"; exit 1; }
           # Pick the playlist in the menu: Liquid Glass, Coloré, Petit, Grand, Playlists affichées -> right -> first one.
-          ./mouse click $GX $GY; sleep 1; ./key 125 125 125 125 125 124; sleep 1; screencapture -x shot-playlist-menu.png
+          sleep 5  # let the widget finish talking to Music before driving its menu with keys
+          ./mouse click $GX $GY; sleep 2; ./key 125 125 125 125 125 124; sleep 1; screencapture -x shot-playlist-menu.png
           ./key 36; sleep 2
           CH=$(defaults read local.musicwidget chosen 2>&1 | tr -d ' \n'); echo "CHOSEN: $CH"
           [[ "$CH" == *"$ID"* ]] || { echo "FAIL: the menu did not pick the playlist"; exit 1; }
