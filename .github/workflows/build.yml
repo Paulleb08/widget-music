@@ -10,10 +10,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swiftc --version
-      - name: Probe Music scripting dictionary (temporary)
-        run: |
-          sdef /System/Applications/Music.app > music.sdef
-          grep -n -i -E 'pin|favorite|shuffle|class name="(playlist|user playlist)"|special kind|<property name="(name|persistent ID|artwork|smart)"' music.sdef | head -60
       - name: Build with the Command Line Tools only (no full Xcode, like most users)
         run: |
           ls /Library/Developer/CommandLineTools/usr/bin/swiftc
@@ -80,6 +76,7 @@ jobs:
               launch
               delay 6
               set p to make new user playlist with properties {name:"CI"}
+              set favorited of p to true
               add POSIX file "$PWD/t1.m4a" to p
               add POSIX file "$PWD/t2.m4a" to p
               repeat 40 times -- the import is asynchronous: wait for both tracks
@@ -192,11 +189,17 @@ jobs:
           ./mouse drag $((X + 15)) $((Y + H - 15)) 120 80; sleep 1
           B="$X $Y"; locate; echo "LOCKED: $B -> $X $Y"
           [[ "$X $Y" == "$B" ]] || { echo "FAIL: a locked widget moved"; exit 1; }
-          # With Music closed, the play button must launch it.
+          # With Music closed the widget shows the favorited playlists; clicking one plays it shuffled.
           osascript -e 'tell application "Music" to quit'; sleep 4
           ! pgrep -x Music || { echo "FAIL: Music did not quit"; exit 1; }
-          ./mouse move $CX $CY; sleep 1; ./mouse click $CX $CY; sleep 8
-          pgrep -x Music >/dev/null && echo "PLAY LAUNCHED MUSIC" || { echo "FAIL: play did not launch Music"; exit 1; }
+          ./mouse move 900 700; sleep 2; screencapture -x shot-playlists.png
+          T=$(( (W - 28) / 2 )); TX=$((X + 10 + T / 2)); TY=$((Y + (H - 2 * T - 8) / 2 + T / 2))
+          ./mouse click $TX $TY
+          for i in $(seq 1 30); do s=$(state 2>/dev/null || true); [[ "$s" == "playing | Test Track"* ]] && break; sleep 1; done
+          shuf=$(osascript -e 'tell application "Music" to return shuffle enabled' 2>/dev/null || true)
+          echo "PLAYLIST CLICK: $s, shuffle $shuf"
+          [[ "$s" == "playing | Test Track"* && "$shuf" == true ]] || { echo "FAIL: clicking the playlist did not play it shuffled"; exit 1; }
+          ./hide; sleep 2; screencapture -x shot-after-playlist.png
           echo "PLAYBACK TEST PASSED"
       - uses: actions/upload-artifact@v4
         if: always()

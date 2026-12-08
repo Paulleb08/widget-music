@@ -5,11 +5,18 @@ let music = "com.apple.Music"
 var fitWindow: () -> Void = {}
 // Mouse position and window origin when the current drag started.
 var dragStart: (mouse: NSPoint, origin: NSPoint)?
+// Playlist covers are kept here so the playlists still show while Music is closed.
+let coverDir: URL = {
+    let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("local.musicwidget")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+}()
 
-func osa(_ source: String) -> NSAppleEventDescriptor? {
+func osa(_ source: String, timeout: Int = 3) -> NSAppleEventDescriptor? {
     var error: NSDictionary?
     // A busy Music would otherwise block the widget for the default 2-minute AppleEvent timeout.
-    let script = "with timeout of 3 seconds\n\(source)\nend timeout"
+    let script = "with timeout of \(timeout) seconds\n\(source)\nend timeout"
     let result = NSAppleScript(source: script)?.executeAndReturnError(&error)
     return error == nil ? result : nil
 }
@@ -19,14 +26,27 @@ func musicIsRunning() -> Bool {
     !NSRunningApplication.runningApplications(withBundleIdentifier: music).isEmpty
 }
 
+// Music's persistent IDs are hex strings; anything else must never reach a script.
+func isMusicID(_ id: String) -> Bool {
+    !id.isEmpty && id.allSatisfy(\.isHexDigit)
+}
+
+struct Playlist: Identifiable {
+    let id: String
+    let name: String
+    let cover: NSImage?
+}
+
 final class NowPlaying: ObservableObject {
     @Published var title = ""
     @Published var artist = ""
     @Published var playing = false
     @Published var cover: NSImage?
+    @Published var playlists = NowPlaying.cachedPlaylists()
     // Not @State: its macro plugin ships only with full Xcode, not the Command Line Tools.
     @Published var hover = false
     private var coverKey = ""
+    private var playlistsLoaded = Date.distantPast
 
     init() {
         // Music broadcasts on every track/state change, so no polling is needed.
@@ -40,19 +60,31 @@ final class NowPlaying: ObservableObject {
     }
 
     func send(_ command: String) {
-        guard musicIsRunning() || command == "playpause" else { return }
+        guard musicIsRunning() else { return }
         _ = osa("tell application id \"\(music)\" to \(command)")
     }
 
+    // Opens Music if needed and plays the playlist in random order.
+    func shuffle(_ id: String) {
+        guard isMusicID(id) else { return }
+        _ = osa("""
+        tell application id "\(music)"
+            set shuffle enabled to true
+            play (first user playlist whose persistent ID is "\(id)")
+        end tell
+        """, timeout: 30)  // long enough for Music to launch
+    }
+
     private func refresh(stopped: Bool = false) {
+        let running = !stopped && musicIsRunning()
+        if running { loadPlaylists() }
         let script = """
         tell application id "\(music)"
             if player state is stopped then return ""
             return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & (persistent ID of current track)
         end tell
         """
-        let parts = !stopped && musicIsRunning()
-            ? (osa(script)?.stringValue ?? "").components(separatedBy: "\n") : []
+        let parts = running ? (osa(script)?.stringValue ?? "").components(separatedBy: "\n") : []
         guard parts.count == 4 else {
             title = ""; artist = ""; playing = false; cover = nil; coverKey = ""
             return
@@ -77,11 +109,57 @@ final class NowPlaying: ObservableObject {
             }
         }
     }
+
+    static func cachedPlaylists() -> [Playlist] {
+        (UserDefaults.standard.array(forKey: "playlists") as? [[String]] ?? []).compactMap { p in
+            guard p.count == 2, isMusicID(p[0]) else { return nil }
+            return Playlist(id: p[0], name: p[1], cover: NSImage(contentsOf: coverDir.appendingPathComponent(p[0])))
+        }
+    }
+
+    // Music does not expose its pinned items to scripts, so the widget shows the favorited playlists.
+    private func loadPlaylists() {
+        guard Date().timeIntervalSince(playlistsLoaded) > 60 else { return }
+        playlistsLoaded = Date()
+        let script = """
+        tell application id "\(music)"
+            set out to ""
+            repeat with p in (user playlists whose favorited is true)
+                set out to out & (persistent ID of p) & tab & (name of p) & linefeed
+            end repeat
+            return out
+        end tell
+        """
+        guard let text = osa(script)?.stringValue else { return }
+        let list = text.split(separator: "\n").map { $0.components(separatedBy: "\t") }
+            .filter { $0.count == 2 && isMusicID($0[0]) }.prefix(4)
+        for p in list {
+            let art = "raw data of artwork 1 of track 1 of (first user playlist whose persistent ID is \"\(p[0])\")"
+            if let data = osa("tell application id \"\(music)\" to get \(art)")?.data {
+                try? data.write(to: coverDir.appendingPathComponent(p[0]))
+            }
+        }
+        UserDefaults.standard.set(Array(list), forKey: "playlists")
+        playlists = Self.cachedPlaylists()
+    }
+}
+
+// A blur of whatever is behind the window (the wallpaper), so it takes the desktop's colors.
+struct DesktopBlur: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active  // the widget's app is never frontmost
+        return view
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 struct Backdrop: ViewModifier {
     let colored: Bool
     let cover: NSImage?
+    var behindWindow = false
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -98,6 +176,10 @@ struct Backdrop: ViewModifier {
                 }
                 .clipShape(shape)
                 .environment(\.colorScheme, .dark)
+        } else if behindWindow {
+            content
+                .background(DesktopBlur())
+                .overlay(shape.strokeBorder(.white.opacity(0.35), lineWidth: 1))  // glass rim
         } else {
             #if compiler(>=6.2)
             if #available(macOS 26, *) {
@@ -120,22 +202,21 @@ struct WidgetView: View {
     @AppStorage("locked") private var locked = false
     private var height: Double { size >= 364 ? 382 : size }
     private var k: Double { size / 250 }
+    private var glass: Bool { style != "color" }
 
     var body: some View {
         ZStack {
-            if let image = np.cover {
-                // Liquid Glass, like Apple's Photos widget in its clear look: a grayscale, see-through
-                // image that the glass (and so the wallpaper behind it) tints. "Coloré" keeps true colors.
-                Image(nsImage: image).resizable().scaledToFill()
-                    .saturation(style == "color" ? 1 : 0)
-                    .opacity(style == "color" ? 1 : 0.75)
+            if np.title.isEmpty && !np.playlists.isEmpty {
+                playlistGrid
+            } else if let image = np.cover {
+                art(image)
             } else {
                 Image(systemName: "music.note").font(.system(size: 60 * k)).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: height)
         .overlay { controls.opacity(np.hover ? 1 : 0) }
-        .modifier(Backdrop(colored: style == "color", cover: np.cover))
+        .modifier(Backdrop(colored: !glass, cover: np.cover, behindWindow: true))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(np.title.isEmpty ? "Aucune lecture" : "\(np.title), \(np.artist)")
@@ -160,6 +241,43 @@ struct WidgetView: View {
             .onEnded { _ in dragStart = nil })
     }
 
+    // Liquid Glass, like Apple's Photos widget in its clear look: a grayscale, see-through image
+    // that the blurred wallpaper behind it tints. "Coloré" keeps the true colors.
+    private func art(_ image: NSImage) -> some View {
+        Image(nsImage: image).resizable().scaledToFill()
+            .saturation(glass ? 0 : 1)
+            .opacity(glass ? 0.6 : 1)
+    }
+
+    // Shown when nothing plays: up to 4 favorited playlists; a click plays one in random order.
+    private var playlistGrid: some View {
+        let gap = 8.0
+        let tile = (size - 20 - gap) / 2
+        return LazyVGrid(columns: [GridItem(.fixed(tile), spacing: gap), GridItem(.fixed(tile))], spacing: gap) {
+            ForEach(np.playlists) { p in
+                Button { np.shuffle(p.id) } label: {
+                    ZStack(alignment: .bottomLeading) {
+                        if let cover = p.cover {
+                            art(cover)
+                        } else {
+                            Color.gray.opacity(0.3)
+                            Image(systemName: "music.note.list").font(.system(size: 30 * k))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        if size >= 364 {
+                            Text(p.name).font(.caption.bold()).lineLimit(1)
+                                .foregroundStyle(.white).shadow(radius: 3).padding(8)
+                        }
+                    }
+                    .frame(width: tile, height: tile)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Lecture aléatoire : \(p.name)")
+            }
+        }
+    }
+
     @ViewBuilder private var settings: some View {
         Picker("Style", selection: $style) {
             Text("Liquid Glass").tag("glass")
@@ -178,21 +296,24 @@ struct WidgetView: View {
 
     private var controls: some View {
         ZStack {
-            Color.black.opacity(style == "color" ? 0.4 : 0.15)
-            let buttons = HStack(spacing: 24 * k) {
-                button("backward.fill", "Précédent") { np.send("previous track") }
-                button(np.playing ? "pause.fill" : "play.fill", np.playing ? "Pause" : "Lecture") {
-                    np.send("playpause")
+            // No scrim or player buttons over the playlist grid: its covers must stay clickable.
+            if !np.title.isEmpty {
+                Color.black.opacity(glass ? 0.15 : 0.4)
+                let buttons = HStack(spacing: 24 * k) {
+                    button("backward.fill", "Précédent") { np.send("previous track") }
+                    button(np.playing ? "pause.fill" : "play.fill", np.playing ? "Pause" : "Lecture") {
+                        np.send("playpause")
+                    }
+                    .font(.system(size: 36 * k))
+                    button("forward.fill", "Suivant") { np.send("next track") }
                 }
-                .font(.system(size: 36 * k))
-                button("forward.fill", "Suivant") { np.send("next track") }
-            }
-            .font(.system(size: 22 * k))
-            if style == "color" {
-                buttons
-            } else {
-                buttons.padding(.horizontal, 18 * k).padding(.vertical, 10 * k)
-                    .modifier(Backdrop(colored: false, cover: nil))
+                .font(.system(size: 22 * k))
+                if glass {
+                    buttons.padding(.horizontal, 18 * k).padding(.vertical, 10 * k)
+                        .modifier(Backdrop(colored: false, cover: nil))
+                } else {
+                    buttons
+                }
             }
 
             Menu {
