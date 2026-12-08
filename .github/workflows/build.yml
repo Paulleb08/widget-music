@@ -80,24 +80,25 @@ jobs:
               delay 6
               set p to make new user playlist with properties {name:"CI"}
               set favorited of p to true
-              add POSIX file "$PWD/t1.m4a" to p
-              add POSIX file "$PWD/t2.m4a" to p
-              repeat 40 times -- the import is asynchronous: wait for both tracks
-                  if (count of tracks of p) is 2 then exit repeat
-                  delay 0.5
+              -- One file at a time, in order: the import is asynchronous and a file added right after
+              -- another is sometimes dropped, so wait for each one and add it again if it is missing.
+              repeat with n from 1 to 4
+                  repeat 3 times
+                      add (("$PWD/t" & n & ".m4a") as POSIX file) to p
+                      repeat 20 times
+                          if (count of tracks of p) is n then exit repeat
+                          delay 0.5
+                      end repeat
+                      if (count of tracks of p) is n then exit repeat
+                  end repeat
               end repeat
-              add POSIX file "$PWD/t3.m4a" to p  -- after 1 and 2, so the playlist order stays 1, 2, 3, 4
-              add POSIX file "$PWD/t4.m4a" to p
-              repeat 60 times -- then wait for Music to read their tags (album names fill in after the import)
-                  if (count of tracks of p) is 4 and (album of every track of p) does not contain "" then exit repeat
-                  delay 0.5
-              end repeat
+              if (count of tracks of p) is not 4 then error "the CI playlist has " & (count of tracks of p) & " tracks, not 4"
               delay 1
               set shuffle enabled to false  -- the test expects track 1 first
               play p
           end tell
           OSA
-          # The widget may have drawn the playlist art while only 2 tracks were in: start from fresh art.
+          # The widget may have drawn the playlist art before all 4 tracks were in: start from fresh art.
           rm -f ~/Library/Caches/local.musicwidget/*
           # The widget now sits below app windows: hide Music's window so the clicks reach it.
           cat > hide.swift <<'SWIFT'
