@@ -194,7 +194,8 @@ jobs:
           osascript -e 'tell application "Music" to quit'; sleep 4
           ! pgrep -x Music || { echo "FAIL: Music did not quit"; exit 1; }
           ./mouse move 900 700; sleep 2; screencapture -x shot-playlists.png
-          T=$(( (W - 28) / 2 )); TX=$((X + 10 + T / 2)); TY=$((Y + (H - 2 * T - 8) / 2 + T / 2))
+          # One favorited playlist -> one grid row, centered vertically; aim at the first tile.
+          T=$(( (W - 28) / 2 )); TX=$((X + 10 + T / 2)); TY=$((Y + H / 2))
           ./mouse click $TX $TY
           for i in $(seq 1 30); do s=$(state 2>/dev/null || true); [[ "$s" == "playing | Test Track"* ]] && break; sleep 1; done
           shuf=$(osascript -e 'tell application "Music" to return shuffle enabled' 2>/dev/null || true)
