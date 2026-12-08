@@ -61,9 +61,9 @@ jobs:
               w.writeframes(b''.join(struct.pack('<h', int(3000 * math.sin(2 * math.pi * f * i / 22050))) for i in range(22050 * 60))); w.close()
               subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', f't{n}.wav', f't{n}.m4a'], check=True)
               png(f'c{n}.png', c1, c2)
-          png('wall.png', (255, 140, 20), (70, 20, 140), 700)  # colored wallpaper, so the glass tint shows
               m = MP4(f't{n}.m4a'); m['\xa9nam'] = [f'Test Track {n}']; m['\xa9ART'] = ['CI Artist']
               m['covr'] = [MP4Cover(open(f'c{n}.png', 'rb').read(), imageformat=MP4Cover.FORMAT_PNG)]; m.save()
+          png('wall.png', (255, 140, 20), (70, 20, 140), 700)  # colored wallpaper, so the glass tint shows
           PY
 
           # CI only: pre-approve the Automation prompt nobody can click on a headless runner.
