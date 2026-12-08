@@ -175,6 +175,11 @@ jobs:
           ./mouse drag $((X + 15)) $((Y + H - 15)) 120 80; sleep 1
           B="$X $Y"; locate; echo "LOCKED: $B -> $X $Y"
           [[ "$X $Y" == "$B" ]] || { echo "FAIL: a locked widget moved"; exit 1; }
+          # With Music closed, the play button must launch it.
+          osascript -e 'tell application "Music" to quit'; sleep 4
+          ! pgrep -x Music || { echo "FAIL: Music did not quit"; exit 1; }
+          ./mouse move $CX $CY; sleep 1; ./mouse click $CX $CY; sleep 8
+          pgrep -x Music >/dev/null && echo "PLAY LAUNCHED MUSIC" || { echo "FAIL: play did not launch Music"; exit 1; }
           echo "PLAYBACK TEST PASSED"
       - uses: actions/upload-artifact@v4
         if: always()
