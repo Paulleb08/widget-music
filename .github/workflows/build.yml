@@ -97,6 +97,8 @@ jobs:
               play p
           end tell
           OSA
+          # The widget may have drawn the playlist art while only 2 tracks were in: start from fresh art.
+          rm -f ~/Library/Caches/local.musicwidget/*
           # The widget now sits below app windows: hide Music's window so the clicks reach it.
           cat > hide.swift <<'SWIFT'
           import AppKit
