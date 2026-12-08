@@ -8,7 +8,9 @@ var dragStart: (mouse: NSPoint, origin: NSPoint)?
 
 func osa(_ source: String) -> NSAppleEventDescriptor? {
     var error: NSDictionary?
-    let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+    // A busy Music would otherwise block the widget for the default 2-minute AppleEvent timeout.
+    let script = "with timeout of 3 seconds\n\(source)\nend timeout"
+    let result = NSAppleScript(source: script)?.executeAndReturnError(&error)
     return error == nil ? result : nil
 }
 
@@ -38,7 +40,7 @@ final class NowPlaying: ObservableObject {
     }
 
     func send(_ command: String) {
-        guard musicIsRunning() else { return }
+        guard musicIsRunning() || command == "playpause" else { return }
         _ = osa("tell application id \"\(music)\" to \(command)")
     }
 
@@ -46,32 +48,32 @@ final class NowPlaying: ObservableObject {
         let script = """
         tell application id "\(music)"
             if player state is stopped then return ""
-            return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text)
+            return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & (persistent ID of current track)
         end tell
         """
         let parts = !stopped && musicIsRunning()
             ? (osa(script)?.stringValue ?? "").components(separatedBy: "\n") : []
-        guard parts.count == 3 else {
+        guard parts.count == 4 else {
             title = ""; artist = ""; playing = false; cover = nil; coverKey = ""
             return
         }
         title = parts[0]
         artist = parts[1]
         playing = parts[2] == "playing"
-        let key = parts[0] + "\n" + parts[1]
+        let key = parts[3]
         if key != coverKey {
             coverKey = key
             loadCover(key: key)
         }
     }
 
-    private func loadCover(key: String, retry: Bool = true) {
+    private func loadCover(key: String, triesLeft: Int = 5) {
         cover = osa("tell application id \"\(music)\" to get raw data of artwork 1 of current track")
             .flatMap { NSImage(data: $0.data) }
-        // Music often has no artwork yet when a streamed track starts: try once more.
-        if cover == nil, retry {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                if self.coverKey == key, musicIsRunning() { self.loadCover(key: key, retry: false) }
+        // Music often has no artwork yet when a streamed track starts: try again a few times.
+        if cover == nil, triesLeft > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                if self.coverKey == key, musicIsRunning() { self.loadCover(key: key, triesLeft: triesLeft - 1) }
             }
         }
     }
@@ -211,6 +213,8 @@ final class Panel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+let defaults = UserDefaults.standard
+if defaults.object(forKey: "size") != nil, defaults.double(forKey: "size") != 170 { defaults.set(364.0, forKey: "size") }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let host = NSHostingView(rootView: WidgetView(np: NowPlaying()))

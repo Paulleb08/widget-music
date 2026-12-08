@@ -6,7 +6,7 @@ Au survol de la souris apparaissent :
 - les boutons précédent / lecture-pause / suivant ;
 - un bouton paramètres (roue crantée) pour choisir le style **Liquid Glass** ou **Coloré**, la taille **Grand** ou **Petit** (tailles des widgets Apple), et quitter. Le même menu s'ouvre aussi par clic droit.
 
-Le widget se déplace en le faisant glisser ; sa position et le style sont mémorisés.
+Le widget se déplace en le faisant glisser ; sa position, sa taille et son style sont mémorisés. Pour le fixer : roue crantée → **Verrouiller la position**. S'il ne bouge plus, c'est que cette option est cochée : décoche-la.
 
 ## Tuto d'installation
 

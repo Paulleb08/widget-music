@@ -67,7 +67,6 @@ jobs:
 
           # CI only: pre-approve the Automation prompt nobody can click on a headless runner.
           TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
-          sqlite3 "$TCC" "select service,client,client_type,auth_value,indirect_object_identifier from access where service='kTCCServiceAppleEvents'" || true
           sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) SELECT DISTINCT service,client,client_type,2,auth_reason,auth_version,csreq,0,'com.apple.Music',flags,last_modified FROM access WHERE service='kTCCServiceAppleEvents'"
           sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAppleEvents','local.musicwidget',0,2,3,1,0,'com.apple.Music',0,strftime('%s','now'))"
 
