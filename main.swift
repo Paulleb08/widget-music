@@ -113,6 +113,7 @@ struct WidgetView: View {
     @AppStorage("style") private var style = "glass"
     // Apple's desktop widget sizes, in points: small 170 x 170, large 364 x 382.
     @AppStorage("size") private var size = 364.0
+    @AppStorage("locked") private var locked = false
     private var height: Double { size >= 364 ? 382 : size }
     private var k: Double { size / 250 }
 
@@ -133,6 +134,7 @@ struct WidgetView: View {
         .onHover { inside in withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside } }
         .contextMenu { settings }  // right-click, like Apple's desktop widgets
         .onChange(of: size) { _ in DispatchQueue.main.async { fitWindow() } }
+        .onChange(of: locked) { locked in NSApp.windows.forEach { $0.isMovable = !locked } }
     }
 
     @ViewBuilder private var settings: some View {
@@ -147,6 +149,7 @@ struct WidgetView: View {
         }
         .pickerStyle(.inline)
         Divider()
+        Toggle("Verrouiller la position", isOn: $locked)
         Button("Quitter") { NSApp.terminate(nil) }
     }
 
@@ -212,6 +215,7 @@ panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindo
 panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
 panel.hidesOnDeactivate = false
 panel.isMovableByWindowBackground = true
+panel.isMovable = !UserDefaults.standard.bool(forKey: "locked")
 if !panel.setFrameUsingName("MusicWidget") { panel.center() }
 panel.setFrameAutosaveName("MusicWidget")
 fitWindow = {

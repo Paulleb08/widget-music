@@ -38,6 +38,12 @@ jobs:
           post(.mouseMoved, CGPoint(x: p.x - 15, y: p.y))
           post(.mouseMoved, p)
           if a[1] == "click" { post(.leftMouseDown, p); post(.leftMouseUp, p) }
+          if a[1] == "drag" {  // drag x y dx dy
+              let d = CGPoint(x: Double(a[4])!, y: Double(a[5])!)
+              post(.leftMouseDown, p)
+              for i in 1...10 { post(.leftMouseDragged, CGPoint(x: p.x + d.x * Double(i) / 10, y: p.y + d.y * Double(i) / 10)) }
+              post(.leftMouseUp, CGPoint(x: p.x + d.x, y: p.y + d.y))
+          }
           SWIFT
           swiftc mouse.swift -o mouse
 
@@ -159,6 +165,17 @@ jobs:
           [[ "$W $H $X $Y" == "170 170 $TOP" ]] || { echo "FAIL: size or position not kept after relaunch"; exit 1; }
           screencapture -x shot-color.png
           ./mouse move $CX $CY; sleep 1; screencapture -x shot-color-hover.png
+          # Move by dragging, then lock the position through the menu (5th item) and check it stays put.
+          ./mouse drag $((X + 15)) $((Y + H - 15)) 120 80; sleep 1
+          B="$X $Y"; locate; echo "MOVED: $B -> $X $Y"
+          [[ "$X $Y" != "$B" ]] || { echo "FAIL: dragging did not move the widget"; exit 1; }
+          screencapture -x shot-moved.png
+          ./mouse click $GX $GY; sleep 1; ./key 125 125 125 125 125; sleep 1; screencapture -x shot-lock-menu.png
+          ./key 36; sleep 2
+          [[ "$(defaults read local.musicwidget locked)" == 1 ]] || { echo "FAIL: lock not set by the menu"; exit 1; }
+          ./mouse drag $((X + 15)) $((Y + H - 15)) 120 80; sleep 1
+          B="$X $Y"; locate; echo "LOCKED: $B -> $X $Y"
+          [[ "$X $Y" == "$B" ]] || { echo "FAIL: a locked widget moved"; exit 1; }
           echo "PLAYBACK TEST PASSED"
       - uses: actions/upload-artifact@v4
         if: always()
