@@ -43,7 +43,12 @@ final class NowPlaying: ObservableObject {
     @Published var artist = ""
     @Published var playing = false
     @Published var cover: NSImage?
-    @Published var playlists = NowPlaying.cachedPlaylists()
+    // Every user playlist as [persistent ID, name, favorited], cached for when Music is closed.
+    @Published var allPlaylists = (UserDefaults.standard.array(forKey: "allPlaylists") as? [[String]] ?? [])
+        .filter { $0.count == 3 && isMusicID($0[0]) }
+    // Playlists picked in the settings menu; empty means "show the favorited ones".
+    @Published var chosen = (UserDefaults.standard.stringArray(forKey: "chosen") ?? []).filter(isMusicID)
+    @Published var playlists: [Playlist] = []  // the ones on the widget, at most 4
     // Not @State: its macro plugin ships only with full Xcode, not the Command Line Tools.
     @Published var hover = false
     private var coverKey = ""
@@ -57,6 +62,7 @@ final class NowPlaying: ObservableObject {
             // "Stopped" is also sent on quit; scripting Music then would relaunch it.
             self?.refresh(stopped: note.userInfo?["Player State"] as? String == "Stopped")
         }
+        updateShown()
         refresh()
     }
 
@@ -116,37 +122,94 @@ final class NowPlaying: ObservableObject {
         }
     }
 
-    static func cachedPlaylists() -> [Playlist] {
-        (UserDefaults.standard.array(forKey: "playlists") as? [[String]] ?? []).compactMap { p in
-            guard p.count == 2, isMusicID(p[0]) else { return nil }
-            return Playlist(id: p[0], name: p[1], cover: NSImage(contentsOf: coverDir.appendingPathComponent(p[0])))
+    private func updateShown() {
+        let names = Dictionary(allPlaylists.map { ($0[0], $0[1]) }, uniquingKeysWith: { first, _ in first })
+        let ids = chosen.isEmpty ? allPlaylists.filter { $0[2] == "true" }.map { $0[0] } : chosen
+        playlists = ids.prefix(4).compactMap { id in
+            guard let name = names[id] else { return nil }
+            return Playlist(id: id, name: name, cover: NSImage(contentsOf: coverDir.appendingPathComponent(id)))
         }
     }
 
-    // Music does not expose its pinned items to scripts, so the widget shows the favorited playlists.
+    // Adds or removes a playlist from the widget (4 at most).
+    func toggle(_ id: String) {
+        if let i = chosen.firstIndex(of: id) {
+            chosen.remove(at: i)
+        } else if chosen.count < 4 {
+            chosen.append(id)
+        } else {
+            return
+        }
+        UserDefaults.standard.set(chosen, forKey: "chosen")
+        updateShown()
+        if musicIsRunning() { loadCovers() }
+    }
+
+    // Music does not expose its pinned items to scripts: the widget shows the playlists picked in
+    // its menu, or else the favorited ones.
     private func loadPlaylists() {
         guard Date().timeIntervalSince(playlistsLoaded) > 60 else { return }
         playlistsLoaded = Date()
         let script = """
         tell application id "\(music)"
             set out to ""
-            repeat with p in (user playlists whose favorited is true)
-                set out to out & (persistent ID of p) & tab & (name of p) & linefeed
+            repeat with p in (user playlists whose special kind is none)
+                set out to out & (persistent ID of p) & tab & (name of p) & tab & (favorited of p as text) & linefeed
             end repeat
             return out
         end tell
         """
-        guard let text = osa(script)?.stringValue else { return }
-        let list = text.split(separator: "\n").map { $0.components(separatedBy: "\t") }
-            .filter { $0.count == 2 && isMusicID($0[0]) }.prefix(4)
-        for p in list {
-            let art = "raw data of artwork 1 of track 1 of (first user playlist whose persistent ID is \"\(p[0])\")"
-            if let data = osa("tell application id \"\(music)\" to get \(art)")?.data {
-                try? data.write(to: coverDir.appendingPathComponent(p[0]))
-            }
+        guard let text = osa(script, timeout: 10)?.stringValue else { return }
+        allPlaylists = text.split(separator: "\n").map { $0.components(separatedBy: "\t") }
+            .filter { $0.count == 3 && isMusicID($0[0]) }
+        UserDefaults.standard.set(allPlaylists, forKey: "allPlaylists")
+        updateShown()
+        loadCovers()
+    }
+
+    // Covers older than 10 minutes, or missing, are rebuilt.
+    private func loadCovers() {
+        for p in playlists {
+            let file = coverDir.appendingPathComponent(p.id)
+            let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let date, Date().timeIntervalSince(date) < 600 { continue }
+            if let data = playlistCover(p.id) { try? data.write(to: file) }
         }
-        UserDefaults.standard.set(Array(list), forKey: "playlists")
-        playlists = Self.cachedPlaylists()
+        updateShown()
+    }
+
+    // Like Music's own playlist art: the covers of the first 4 different albums in a 2 x 2 mosaic,
+    // or the first track's cover when there are fewer than 4 albums.
+    private func playlistCover(_ id: String) -> Data? {
+        let playlist = "(first user playlist whose persistent ID is \"\(id)\")"
+        let albumsScript = """
+        tell application id "\(music)"
+            set p to \(playlist)
+            set n to count of tracks of p
+            if n = 0 then return ""
+            if n > 40 then set n to 40
+            set AppleScript's text item delimiters to linefeed
+            return (album of tracks 1 thru n of p) as text
+        end tell
+        """
+        guard let albums = osa(albumsScript)?.stringValue?.components(separatedBy: "\n") else { return nil }
+        var seen = Set<String>()
+        var picks = albums.indices.filter { seen.insert(albums[$0]).inserted }.prefix(4).map { $0 + 1 }
+        if picks.count < 4 { picks = [1] }
+        let covers = picks.compactMap { i in
+            osa("tell application id \"\(music)\" to get raw data of artwork 1 of track \(i) of \(playlist)")?.data
+        }
+        guard let first = covers.first else { return nil }
+        guard covers.count == 4 else { return first }
+        let side = 600.0
+        let mosaic = NSImage(size: NSSize(width: side, height: side))
+        mosaic.lockFocus()
+        for (k, data) in covers.enumerated() {
+            NSImage(data: data)?.draw(in: NSRect(x: Double(k % 2) * side / 2, y: Double(1 - k / 2) * side / 2,
+                                                width: side / 2, height: side / 2))
+        }
+        mosaic.unlockFocus()
+        return mosaic.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .png, properties: [:])
     }
 }
 
@@ -255,7 +318,7 @@ struct WidgetView: View {
             .opacity(glass ? 0.6 : 1)
     }
 
-    // Shown when nothing plays: up to 4 favorited playlists; a click plays one in random order.
+    // Shown when nothing plays: up to 4 playlists; a click plays one in random order.
     private var playlistGrid: some View {
         let gap = 8.0
         let columns = min(np.playlists.count, 2)  // a single playlist fills the widget
@@ -296,6 +359,18 @@ struct WidgetView: View {
             Text("Grand").tag(364.0)
         }
         .pickerStyle(.inline)
+        Menu("Playlists affichées") {
+            if np.allPlaylists.isEmpty {
+                Text("Ouvre Music pour charger tes playlists")
+            }
+            ForEach(np.allPlaylists, id: \.self) { p in
+                Toggle(p[1], isOn: Binding(get: { np.chosen.contains(p[0]) }, set: { _ in np.toggle(p[0]) }))
+            }
+            if !np.chosen.isEmpty {
+                Divider()
+                Button("Afficher mes favoris") { np.chosen.forEach(np.toggle) }
+            }
+        }
         Divider()
         Toggle("Verrouiller la position", isOn: $locked)
         Button("Quitter") { NSApp.terminate(nil) }

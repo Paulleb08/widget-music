@@ -56,12 +56,15 @@ jobs:
               rows = b''.join(b'\0' + b''.join(bytes(int(c1[c] + (c2[c] - c1[c]) * (x + y) / (2 * n)) for c in range(3)) for x in range(n)) for y in range(n))
               ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
               open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(rows)) + ch(b'IEND', b''))
-          for n, f, c1, c2 in ((1, 440, (255, 60, 0), (255, 220, 0)), (2, 660, (0, 90, 255), (0, 230, 160))):
+          # 4 tracks on 4 different albums, so the playlist art is a 2 x 2 mosaic.
+          tracks = ((1, 440, (255, 60, 0), (255, 220, 0), 60), (2, 660, (0, 90, 255), (0, 230, 160), 60),
+                    (3, 550, (200, 0, 120), (255, 120, 200), 20), (4, 330, (30, 160, 30), (200, 255, 80), 20))
+          for n, f, c1, c2, secs in tracks:
               w = wave.open(f't{n}.wav', 'w'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
-              w.writeframes(b''.join(struct.pack('<h', int(3000 * math.sin(2 * math.pi * f * i / 22050))) for i in range(22050 * 60))); w.close()
+              w.writeframes(b''.join(struct.pack('<h', int(3000 * math.sin(2 * math.pi * f * i / 22050))) for i in range(22050 * secs))); w.close()
               subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', f't{n}.wav', f't{n}.m4a'], check=True)
               png(f'c{n}.png', c1, c2)
-              m = MP4(f't{n}.m4a'); m['\xa9nam'] = [f'Test Track {n}']; m['\xa9ART'] = ['CI Artist']
+              m = MP4(f't{n}.m4a'); m['\xa9nam'] = [f'Test Track {n}']; m['\xa9ART'] = ['CI Artist']; m['\xa9alb'] = [f'Album {n}']
               m['covr'] = [MP4Cover(open(f'c{n}.png', 'rb').read(), imageformat=MP4Cover.FORMAT_PNG)]; m.save()
           png('wall.png', (255, 140, 20), (70, 20, 140), 700)  # colored wallpaper, so the glass tint shows
           PY
@@ -81,6 +84,12 @@ jobs:
               add POSIX file "$PWD/t2.m4a" to p
               repeat 40 times -- the import is asynchronous: wait for both tracks
                   if (count of tracks of p) is 2 then exit repeat
+                  delay 0.5
+              end repeat
+              add POSIX file "$PWD/t3.m4a" to p  -- after 1 and 2, so the playlist order stays 1, 2, 3, 4
+              add POSIX file "$PWD/t4.m4a" to p
+              repeat 40 times
+                  if (count of tracks of p) is 4 then exit repeat
                   delay 0.5
               end repeat
               delay 1
@@ -184,13 +193,24 @@ jobs:
           read BX BY <<< "$B"
           (( X - BX >= 116 && X - BX <= 124 && Y - BY >= 76 && Y - BY <= 84 )) || { echo "FAIL: the widget did not follow the mouse (expected +120 +80)"; exit 1; }
           screencapture -x shot-moved.png
-          ./mouse click $GX $GY; sleep 1; ./key 125 125 125 125 125; sleep 1; screencapture -x shot-lock-menu.png
+          ./mouse click $GX $GY; sleep 1; ./key 125 125 125 125 125 125; sleep 1; screencapture -x shot-lock-menu.png
           ./key 36; sleep 2
           [[ "$(defaults read local.musicwidget locked)" == 1 ]] || { echo "FAIL: lock not set by the menu"; exit 1; }
           ./mouse drag $((X + 15)) $((Y + H - 15)) 120 80; sleep 1
           B="$X $Y"; locate; echo "LOCKED: $B -> $X $Y"
           [[ "$X $Y" == "$B" ]] || { echo "FAIL: a locked widget moved"; exit 1; }
-          # With Music closed the widget shows the favorited playlists; clicking one plays it shuffled.
+          # Playlist art is Music's 2 x 2 mosaic (600 px) of the 4 albums, not one track's 300 px cover.
+          ID=$(osascript -e 'tell application "Music" to return persistent ID of (first user playlist whose name is "CI")')
+          COVER="$HOME/Library/Caches/local.musicwidget/$ID"
+          for i in $(seq 1 20); do [[ -f "$COVER" ]] && break; sleep 1; done
+          PX=$(sips -g pixelWidth "$COVER" 2>/dev/null | awk '/pixelWidth/ {print $2}'); echo "MOSAIC: $PX px"
+          [[ "$PX" == 600 ]] || { echo "FAIL: playlist art is not a mosaic"; exit 1; }
+          # Pick the playlist in the menu: Liquid Glass, Coloré, Petit, Grand, Playlists affichées -> right -> first one.
+          ./mouse click $GX $GY; sleep 1; ./key 125 125 125 125 125 124; sleep 1; screencapture -x shot-playlist-menu.png
+          ./key 36; sleep 2
+          CH=$(defaults read local.musicwidget chosen 2>&1 | tr -d ' \n'); echo "CHOSEN: $CH"
+          [[ "$CH" == *"$ID"* ]] || { echo "FAIL: the menu did not pick the playlist"; exit 1; }
+          # With Music closed the widget shows the playlists; clicking one plays it shuffled.
           osascript -e 'tell application "Music" to quit'; sleep 4
           ! pgrep -x Music || { echo "FAIL: Music did not quit"; exit 1; }
           ./mouse move 900 700; sleep 2; screencapture -x shot-playlists.png
