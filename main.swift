@@ -258,8 +258,9 @@ struct WidgetView: View {
     // Shown when nothing plays: up to 4 favorited playlists; a click plays one in random order.
     private var playlistGrid: some View {
         let gap = 8.0
-        let tile = (size - 20 - gap) / 2
-        return LazyVGrid(columns: [GridItem(.fixed(tile), spacing: gap), GridItem(.fixed(tile))], spacing: gap) {
+        let columns = min(np.playlists.count, 2)  // a single playlist fills the widget
+        let tile = (size - 20 - gap * Double(columns - 1)) / Double(columns)
+        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: gap), count: columns), spacing: gap) {
             ForEach(np.playlists) { p in
                 Button { np.shuffle(p.id) } label: {
                     ZStack(alignment: .bottomLeading) {
