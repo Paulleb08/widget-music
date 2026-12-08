@@ -3,6 +3,8 @@ import SwiftUI
 let music = "com.apple.Music"
 // Set once the window exists: fits it to the widget's new size, keeping its top-left corner.
 var fitWindow: () -> Void = {}
+// Mouse position and window origin when the current drag started.
+var dragStart: (mouse: NSPoint, origin: NSPoint)?
 
 func osa(_ source: String) -> NSAppleEventDescriptor? {
     var error: NSDictionary?
@@ -134,7 +136,17 @@ struct WidgetView: View {
         .onHover { inside in withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside } }
         .contextMenu { settings }  // right-click, like Apple's desktop widgets
         .onChange(of: size) { _ in DispatchQueue.main.async { fitWindow() } }
-        .onChange(of: locked) { locked in NSApp.windows.forEach { $0.isMovable = !locked } }
+        // Moved by hand rather than with isMovableByWindowBackground, which is unreliable over SwiftUI content.
+        .gesture(DragGesture(minimumDistance: 3)
+            .onChanged { _ in
+                guard !locked, let window = NSApp.windows.first(where: { $0 is Panel }) else { return }
+                let mouse = NSEvent.mouseLocation
+                if dragStart == nil { dragStart = (mouse, window.frame.origin) }
+                let start = dragStart!
+                window.setFrameOrigin(NSPoint(x: start.origin.x + mouse.x - start.mouse.x,
+                                              y: start.origin.y + mouse.y - start.mouse.y))
+            }
+            .onEnded { _ in dragStart = nil })
     }
 
     @ViewBuilder private var settings: some View {
@@ -214,8 +226,6 @@ panel.backgroundColor = .clear
 panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
 panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
 panel.hidesOnDeactivate = false
-panel.isMovableByWindowBackground = true
-panel.isMovable = !UserDefaults.standard.bool(forKey: "locked")
 if !panel.setFrameUsingName("MusicWidget") { panel.center() }
 panel.setFrameAutosaveName("MusicWidget")
 fitWindow = {
