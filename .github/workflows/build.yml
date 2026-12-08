@@ -88,8 +88,8 @@ jobs:
               end repeat
               add POSIX file "$PWD/t3.m4a" to p  -- after 1 and 2, so the playlist order stays 1, 2, 3, 4
               add POSIX file "$PWD/t4.m4a" to p
-              repeat 40 times
-                  if (count of tracks of p) is 4 then exit repeat
+              repeat 60 times -- then wait for Music to read their tags (album names fill in after the import)
+                  if (count of tracks of p) is 4 and (album of every track of p) does not contain "" then exit repeat
                   delay 0.5
               end repeat
               delay 1
@@ -212,7 +212,11 @@ jobs:
             sleep 1
           done
           echo "MOSAIC: $PX px after ${i}s"
-          [[ "$PX" == 600 ]] || { echo "FAIL: playlist art is not a mosaic"; exit 1; }
+          if [[ "$PX" != 600 ]]; then
+            osascript -e 'tell application "Music" to tell (first user playlist whose name is "CI") to return {album, (count of artworks)} of every track'
+            log show --last 5m --style compact --predicate 'eventMessage CONTAINS "MusicWidget"' 2>/dev/null | tail -20
+            echo "FAIL: playlist art is not a mosaic"; exit 1
+          fi
           # Pick the playlist in the menu: Liquid Glass, Coloré, Petit, Grand, Playlists affichées -> right -> first one.
           sleep 5  # let the widget finish talking to Music before driving its menu with keys
           ./mouse click $GX $GY; sleep 2; ./key 125 125 125 125 125 124; sleep 1; screencapture -x shot-playlist-menu.png
