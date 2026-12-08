@@ -10,6 +10,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swiftc --version
+      - name: Probe Music scripting dictionary (temporary)
+        run: |
+          sdef /System/Applications/Music.app > music.sdef
+          grep -n -i -E 'pin|favorite|shuffle|class name="(playlist|user playlist)"|special kind|<property name="(name|persistent ID|artwork|smart)"' music.sdef | head -60
       - name: Build with the Command Line Tools only (no full Xcode, like most users)
         run: |
           ls /Library/Developer/CommandLineTools/usr/bin/swiftc
