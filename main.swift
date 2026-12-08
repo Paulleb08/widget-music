@@ -1,6 +1,8 @@
 import SwiftUI
 
 let music = "com.apple.Music"
+// Set once the window exists: fits it to the widget's new size, keeping its top-left corner.
+var fitWindow: () -> Void = {}
 
 func osa(_ source: String) -> NSAppleEventDescriptor? {
     var error: NSDictionary?
@@ -109,6 +111,8 @@ struct Backdrop: ViewModifier {
 struct WidgetView: View {
     @ObservedObject var np: NowPlaying
     @AppStorage("style") private var style = "glass"
+    @AppStorage("size") private var size = 200.0
+    private var k: Double { size / 200 }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -117,10 +121,10 @@ struct WidgetView: View {
                 if let image = np.cover {
                     Image(nsImage: image).resizable().scaledToFill()
                 } else {
-                    Image(systemName: "music.note").font(.system(size: 60)).foregroundStyle(.secondary)
+                    Image(systemName: "music.note").font(.system(size: 60 * k)).foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 200, height: 200)
+            .frame(width: size, height: size)
             .overlay { controls.opacity(np.hover ? 1 : 0) }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
@@ -129,34 +133,46 @@ struct WidgetView: View {
                 Text(np.artist.isEmpty ? " " : np.artist).font(.subheadline).foregroundStyle(.secondary)
             }
             .lineLimit(1)
-            .frame(width: 200)
+            .frame(width: size)
         }
         .padding(12)
         .modifier(Backdrop(colored: style == "color", cover: np.cover))
         .onHover { inside in withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside } }
+        .contextMenu { settings }  // right-click, like Apple's desktop widgets
+        .onChange(of: size) { _ in DispatchQueue.main.async { fitWindow() } }
+    }
+
+    @ViewBuilder private var settings: some View {
+        Picker("Style", selection: $style) {
+            Text("Liquid Glass").tag("glass")
+            Text("Coloré").tag("color")
+        }
+        .pickerStyle(.inline)
+        Picker("Taille", selection: $size) {
+            Text("Petit").tag(150.0)
+            Text("Moyen").tag(200.0)
+            Text("Grand").tag(300.0)
+        }
+        .pickerStyle(.inline)
+        Divider()
+        Button("Quitter") { NSApp.terminate(nil) }
     }
 
     private var controls: some View {
         ZStack {
             Color.black.opacity(0.4)
-            HStack(spacing: 24) {
+            HStack(spacing: 24 * k) {
                 button("backward.fill", "Précédent") { np.send("previous track") }
                 button(np.playing ? "pause.fill" : "play.fill", np.playing ? "Pause" : "Lecture") {
                     np.send("playpause")
                 }
-                .font(.system(size: 36))
+                .font(.system(size: 36 * k))
                 button("forward.fill", "Suivant") { np.send("next track") }
             }
-            .font(.system(size: 22))
+            .font(.system(size: 22 * k))
 
             Menu {
-                Picker("Style", selection: $style) {
-                    Text("Liquid Glass").tag("glass")
-                    Text("Coloré").tag("color")
-                }
-                .pickerStyle(.inline)
-                Divider()
-                Button("Quitter") { NSApp.terminate(nil) }
+                settings
             } label: {
                 Image(systemName: "gearshape.fill")
             }
@@ -188,13 +204,24 @@ let host = NSHostingView(rootView: WidgetView(np: NowPlaying()))
 let panel = Panel(
     contentRect: NSRect(origin: .zero, size: host.fittingSize),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+if #available(macOS 13, *) { host.sizingOptions = [] }  // window size is managed by fitWindow
 panel.contentView = host
 panel.isOpaque = false
 panel.backgroundColor = .clear
-panel.level = .floating
-panel.collectionBehavior = [.canJoinAllSpaces, .stationary]
+// Just above the desktop icons and below every app window, like Apple's desktop widgets.
+panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+panel.hidesOnDeactivate = false
 panel.isMovableByWindowBackground = true
 if !panel.setFrameUsingName("MusicWidget") { panel.center() }
 panel.setFrameAutosaveName("MusicWidget")
+fitWindow = {
+    let size = host.fittingSize
+    var frame = panel.frame
+    frame.origin.y += frame.height - size.height
+    frame.size = size
+    panel.setFrame(frame, display: true)
+}
+fitWindow()
 panel.orderFrontRegardless()
 app.run()

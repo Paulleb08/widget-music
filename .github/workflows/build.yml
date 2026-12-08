@@ -80,6 +80,13 @@ jobs:
               play p
           end tell
           OSA
+          # The widget now sits below app windows: hide Music's window so the clicks reach it.
+          cat > hide.swift <<'SWIFT'
+          import AppKit
+          NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").forEach { $0.hide() }
+          usleep(800_000)
+          SWIFT
+          swiftc hide.swift -o hide && ./hide
           state() { osascript -e 'tell application "Music" to return (player state as text) & " | " & (name of current track)'; }
           expect() { s=$(state); echo "STATE after $1: $s"; [[ "$s" == $2 ]] || { echo "FAIL: expected $2"; screencapture -x "shot-fail-$1.png"; exit 1; }; }
           sleep 5
@@ -119,7 +126,16 @@ jobs:
           style=$(defaults read local.musicwidget style); echo "STYLE after menu: $style"
           [[ "$style" == color ]] || { echo "FAIL: style not changed by the menu"; exit 1; }
           ./mouse move 900 650; sleep 1; screencapture -x shot-color-live.png
-          pkill -x MusicWidget  # relaunch: the choice must persist
+          # Size through the same menu: Liquid Glass, Coloré, Petit, Moyen, Grand -> 5 downs.
+          w0=$(osascript -e 'tell application "System Events" to get size of window 1 of process "MusicWidget"' 2>/dev/null || true)
+          ./mouse click 592 162; sleep 1; ./key 125 125 125 125 125; sleep 1; screencapture -x shot-size-menu.png
+          ./key 36; sleep 2
+          size=$(defaults read local.musicwidget size); echo "SIZE after menu: $size"
+          [[ "$size" == 300 ]] || { echo "FAIL: size not changed by the menu"; exit 1; }
+          ./mouse move 900 650; sleep 1; screencapture -x shot-large.png
+          # Desktop level: an app window must cover the widget.
+          open -a Music; sleep 3; screencapture -x shot-behind-window.png; ./hide
+          pkill -x MusicWidget  # relaunch: the choices must persist
           open MusicWidget.app; sleep 5
           screencapture -x shot-color.png
           ./mouse move 512 246; sleep 1; screencapture -x shot-color-hover.png
