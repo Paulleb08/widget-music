@@ -167,7 +167,8 @@ jobs:
           # Move by dragging, then lock the position through the menu (5th item) and check it stays put.
           ./mouse drag $((X + 15)) $((Y + H - 15)) 120 80; sleep 1
           B="$X $Y"; locate; echo "MOVED: $B -> $X $Y"
-          [[ "$X $Y" != "$B" ]] || { echo "FAIL: dragging did not move the widget"; exit 1; }
+          read BX BY <<< "$B"
+          (( X - BX >= 116 && X - BX <= 124 && Y - BY >= 76 && Y - BY <= 84 )) || { echo "FAIL: the widget did not follow the mouse (expected +120 +80)"; exit 1; }
           screencapture -x shot-moved.png
           ./mouse click $GX $GY; sleep 1; ./key 125 125 125 125 125; sleep 1; screencapture -x shot-lock-menu.png
           ./key 36; sleep 2
