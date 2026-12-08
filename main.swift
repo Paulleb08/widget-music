@@ -18,6 +18,7 @@ func osa(_ source: String, timeout: Int = 3) -> NSAppleEventDescriptor? {
     // A busy Music would otherwise block the widget for the default 2-minute AppleEvent timeout.
     let script = "with timeout of \(timeout) seconds\n\(source)\nend timeout"
     let result = NSAppleScript(source: script)?.executeAndReturnError(&error)
+    if let error { NSLog("MusicWidget AppleScript error: %@", error) }
     return error == nil ? result : nil
 }
 

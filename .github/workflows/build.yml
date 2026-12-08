@@ -198,7 +198,9 @@ jobs:
           ./mouse click $TX $TY
           for i in $(seq 1 30); do s=$(state 2>/dev/null || true); [[ "$s" == "playing | Test Track"* ]] && break; sleep 1; done
           shuf=$(osascript -e 'tell application "Music" to return shuffle enabled' 2>/dev/null || true)
-          echo "PLAYLIST CLICK: $s, shuffle $shuf"
+          echo "PLAYLIST CLICK: $s, shuffle $shuf, Music running: $(pgrep -x Music || echo no)"
+          echo "CACHED: $(defaults read local.musicwidget playlists 2>&1 | tr '\n' ' ')"
+          log show --last 3m --style compact --predicate 'process == "MusicWidget"' 2>/dev/null | grep -i "AppleScript error" | tail -5 || true
           [[ "$s" == "playing | Test Track"* && "$shuf" == true ]] || { echo "FAIL: clicking the playlist did not play it shuffled"; exit 1; }
           ./hide; sleep 2; screencapture -x shot-after-playlist.png
           echo "PLAYBACK TEST PASSED"
