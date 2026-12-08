@@ -61,6 +61,7 @@ jobs:
               w.writeframes(b''.join(struct.pack('<h', int(3000 * math.sin(2 * math.pi * f * i / 22050))) for i in range(22050 * 60))); w.close()
               subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', f't{n}.wav', f't{n}.m4a'], check=True)
               png(f'c{n}.png', c1, c2)
+          png('wall.png', (255, 140, 20), (70, 20, 140), 700)  # colored wallpaper, so the glass tint shows
               m = MP4(f't{n}.m4a'); m['\xa9nam'] = [f'Test Track {n}']; m['\xa9ART'] = ['CI Artist']
               m['covr'] = [MP4Cover(open(f'c{n}.png', 'rb').read(), imageformat=MP4Cover.FORMAT_PNG)]; m.save()
           PY
@@ -102,6 +103,13 @@ jobs:
           }
           SWIFT
           swiftc winpos.swift -o winpos
+          cat > wall.swift <<'SWIFT'
+          import AppKit
+          for s in NSScreen.screens {
+              try! NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: CommandLine.arguments[1]), for: s, options: [:])
+          }
+          SWIFT
+          swiftc wall.swift -o wall && ./wall "$PWD/wall.png"; sleep 2
           locate() {
             read X Y W H < <(./winpos); echo "WINDOW: $X $Y $W $H"
             CX=$((X + W / 2)); CY=$((Y + H / 2)); OFF=$((56 * W / 250))

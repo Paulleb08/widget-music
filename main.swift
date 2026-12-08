@@ -124,7 +124,11 @@ struct WidgetView: View {
     var body: some View {
         ZStack {
             if let image = np.cover {
+                // Liquid Glass, like Apple's Photos widget in its clear look: a grayscale, see-through
+                // image that the glass (and so the wallpaper behind it) tints. "Coloré" keeps true colors.
                 Image(nsImage: image).resizable().scaledToFill()
+                    .saturation(style == "color" ? 1 : 0)
+                    .opacity(style == "color" ? 1 : 0.75)
             } else {
                 Image(systemName: "music.note").font(.system(size: 60 * k)).foregroundStyle(.secondary)
             }
