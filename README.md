@@ -1,10 +1,10 @@
 # MusicWidget
 
-Petit widget flottant pour macOS qui affiche en direct la cover du morceau en cours sur Apple Music.
+Widget de bureau pour macOS qui affiche en grand, en direct, la cover du morceau en cours sur Apple Music. Il est posé sur le bureau comme les widgets Apple : les fenêtres passent devant.
 
 Au survol de la souris apparaissent :
 - les boutons précédent / lecture-pause / suivant ;
-- un bouton paramètres (roue crantée) pour choisir le style **Liquid Glass** ou **Coloré**, et quitter.
+- un bouton paramètres (roue crantée) pour choisir le style **Liquid Glass** ou **Coloré**, la taille **Grand** ou **Petit** (tailles des widgets Apple), et quitter. Le même menu s'ouvre aussi par clic droit.
 
 Le widget se déplace en le faisant glisser ; sa position et le style sont mémorisés.
 
@@ -52,7 +52,7 @@ cd ~/widget-music && git pull && ./build.sh
 
 - **Déplacer** : clique-glisse le widget.
 - **Contrôles et réglages** : passe la souris sur la cover.
-- **Changer de style** : roue crantée → Liquid Glass ou Coloré.
+- **Changer de style ou de taille** : roue crantée ou clic droit → Liquid Glass / Coloré, Grand / Petit.
 - **Quitter** : roue crantée → Quitter.
 
 Le vrai effet Liquid Glass nécessite macOS 26 ; sur les versions plus anciennes, un flou translucide classique est utilisé.

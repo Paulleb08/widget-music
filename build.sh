@@ -7,4 +7,5 @@ mkdir -p "$APP/Contents/MacOS"
 swiftc -O main.swift -o "$APP/Contents/MacOS/MusicWidget"
 cp Info.plist "$APP/Contents/"
 codesign --force -s - "$APP"
+pkill -x MusicWidget || true  # an already running old version would just be brought forward
 open "$APP"
