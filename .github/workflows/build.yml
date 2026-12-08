@@ -118,9 +118,9 @@ jobs:
             PREV=$((CX - OFF)); NEXT=$((CX + OFF)); GX=$((X + W - 17)); GY=$((Y + 17))
           }
           state() { osascript -e 'tell application "Music" to return (player state as text) & " | " & (name of current track)'; }
-          # Music needs a moment to switch tracks: poll for up to 5 s before failing.
+          # Music needs a moment to switch tracks: poll for up to 10 s before failing.
           expect() {
-            for i in 1 2 3 4 5; do s=$(state 2>/dev/null || true); [[ "$s" == $2 ]] && break; sleep 1; done
+            for i in $(seq 1 10); do s=$(state 2>/dev/null || true); [[ "$s" == $2 ]] && break; sleep 1; done
             echo "STATE after $1: $s"; [[ "$s" == $2 ]] || { echo "FAIL: expected $2"; screencapture -x "shot-fail-$1.png"; exit 1; }
           }
           sleep 5
