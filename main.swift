@@ -65,15 +65,20 @@ final class NowPlaying: ObservableObject {
         _ = osa("tell application id \"\(music)\" to \(command)")
     }
 
-    // Opens Music if needed and plays the playlist in random order.
-    func shuffle(_ id: String) {
+    // Opens Music if needed and plays the playlist in random order. A freshly launched Music
+    // ignores or rejects commands for a few seconds, so retry until it accepts one.
+    func shuffle(_ id: String, triesLeft: Int = 15) {
         guard isMusicID(id) else { return }
-        _ = osa("""
+        let done = osa("""
         tell application id "\(music)"
             set shuffle enabled to true
             play (first user playlist whose persistent ID is "\(id)")
+            if player state is not playing then error "not playing yet"
         end tell
-        """, timeout: 30)  // long enough for Music to launch
+        """, timeout: 5) != nil
+        if !done, triesLeft > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.shuffle(id, triesLeft: triesLeft - 1) }
+        }
     }
 
     private func refresh(stopped: Bool = false) {
