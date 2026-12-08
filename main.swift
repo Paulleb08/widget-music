@@ -80,7 +80,7 @@ struct Backdrop: ViewModifier {
     let cover: NSImage?
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         if colored {
             content
                 .background {
@@ -111,32 +111,25 @@ struct Backdrop: ViewModifier {
 struct WidgetView: View {
     @ObservedObject var np: NowPlaying
     @AppStorage("style") private var style = "glass"
-    @AppStorage("size") private var size = 200.0
-    private var k: Double { size / 200 }
+    // Apple's desktop widget sizes, in points: small 170 x 170, large 364 x 382.
+    @AppStorage("size") private var size = 364.0
+    private var height: Double { size >= 364 ? 382 : size }
+    private var k: Double { size / 250 }
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                Color.gray.opacity(0.3)
-                if let image = np.cover {
-                    Image(nsImage: image).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "music.note").font(.system(size: 60 * k)).foregroundStyle(.secondary)
-                }
+        ZStack {
+            if let image = np.cover {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "music.note").font(.system(size: 60 * k)).foregroundStyle(.secondary)
             }
-            .frame(width: size, height: size)
-            .overlay { controls.opacity(np.hover ? 1 : 0) }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            VStack(spacing: 2) {
-                Text(np.title.isEmpty ? "Aucune lecture" : np.title).font(.headline)
-                Text(np.artist.isEmpty ? " " : np.artist).font(.subheadline).foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .frame(width: size)
         }
-        .padding(12)
+        .frame(width: size, height: height)
+        .overlay { controls.opacity(np.hover ? 1 : 0) }
         .modifier(Backdrop(colored: style == "color", cover: np.cover))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(np.title.isEmpty ? "Aucune lecture" : "\(np.title), \(np.artist)")
         .onHover { inside in withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside } }
         .contextMenu { settings }  // right-click, like Apple's desktop widgets
         .onChange(of: size) { _ in DispatchQueue.main.async { fitWindow() } }
@@ -149,9 +142,8 @@ struct WidgetView: View {
         }
         .pickerStyle(.inline)
         Picker("Taille", selection: $size) {
-            Text("Petit").tag(150.0)
-            Text("Moyen").tag(200.0)
-            Text("Grand").tag(300.0)
+            Text("Petit").tag(170.0)
+            Text("Grand").tag(364.0)
         }
         .pickerStyle(.inline)
         Divider()
@@ -160,8 +152,8 @@ struct WidgetView: View {
 
     private var controls: some View {
         ZStack {
-            Color.black.opacity(0.4)
-            HStack(spacing: 24 * k) {
+            Color.black.opacity(style == "color" ? 0.4 : 0.15)
+            let buttons = HStack(spacing: 24 * k) {
                 button("backward.fill", "Précédent") { np.send("previous track") }
                 button(np.playing ? "pause.fill" : "play.fill", np.playing ? "Pause" : "Lecture") {
                     np.send("playpause")
@@ -170,6 +162,12 @@ struct WidgetView: View {
                 button("forward.fill", "Suivant") { np.send("next track") }
             }
             .font(.system(size: 22 * k))
+            if style == "color" {
+                buttons
+            } else {
+                buttons.padding(.horizontal, 18 * k).padding(.vertical, 10 * k)
+                    .modifier(Backdrop(colored: false, cover: nil))
+            }
 
             Menu {
                 settings

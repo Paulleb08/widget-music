@@ -87,21 +87,38 @@ jobs:
           usleep(800_000)
           SWIFT
           swiftc hide.swift -o hide && ./hide
+          # Prints the widget window's bounds "x y w h" (screen points, top-left origin); no permission needed.
+          cat > winpos.swift <<'SWIFT'
+          import CoreGraphics
+          let list = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as! [[String: Any]]
+          for w in list where w[kCGWindowOwnerName as String] as? String == "MusicWidget" {
+              let b = w[kCGWindowBounds as String] as! [String: Double]
+              if b["Height"]! > 50 { print(Int(b["X"]!), Int(b["Y"]!), Int(b["Width"]!), Int(b["Height"]!)); break }
+          }
+          SWIFT
+          swiftc winpos.swift -o winpos
+          locate() {
+            read X Y W H < <(./winpos); echo "WINDOW: $X $Y $W $H"
+            CX=$((X + W / 2)); CY=$((Y + H / 2)); OFF=$((56 * W / 250))
+            PREV=$((CX - OFF)); NEXT=$((CX + OFF)); GX=$((X + W - 17)); GY=$((Y + 17))
+          }
           state() { osascript -e 'tell application "Music" to return (player state as text) & " | " & (name of current track)'; }
           expect() { s=$(state); echo "STATE after $1: $s"; [[ "$s" == $2 ]] || { echo "FAIL: expected $2"; screencapture -x "shot-fail-$1.png"; exit 1; }; }
           sleep 5
           expect start "playing | Test Track 1"
-          ./mouse move 900 650; sleep 1; screencapture -x shot-playing.png
-          ./mouse move 512 246; sleep 1; screencapture -x shot-playing-hover.png
-          ./mouse click 512 246; sleep 2; expect pause "paused | Test Track 1"
+          locate
+          [[ "$W $H" == "364 382" ]] || { echo "FAIL: default size is not Apple's large widget"; exit 1; }
+          ./mouse move 900 700; sleep 1; screencapture -x shot-playing.png
+          ./mouse move $CX $CY; sleep 1; screencapture -x shot-playing-hover.png
+          ./mouse click $CX $CY; sleep 2; expect pause "paused | Test Track 1"
           screencapture -x shot-paused-hover.png
-          ./mouse click 512 246; sleep 2; expect play "playing | Test Track 1"
-          ./mouse click 570 246; sleep 3; expect next "playing | Test Track 2"
-          ./mouse move 900 650; sleep 1; screencapture -x shot-track2.png
+          ./mouse click $CX $CY; sleep 2; expect play "playing | Test Track 1"
+          ./mouse click $NEXT $CY; sleep 3; expect next "playing | Test Track 2"
+          ./mouse move 900 700; sleep 1; screencapture -x shot-track2.png
           # Like Music's own button, "previous" restarts the track once it is a few seconds in.
           sleep 4
           before=$(osascript -e 'tell application "Music" to return (player position as integer)')
-          ./mouse click 454 246; sleep 1
+          ./mouse click $PREV $CY; sleep 1
           after=$(osascript -e 'tell application "Music" to return (player position as integer)')
           echo "STATE after previous: $(state), position $before -> $after"
           [[ "$(state)" == "playing | Test Track 1" || "$after" -lt "$before" ]] || { echo "FAIL: previous did nothing"; exit 1; }
@@ -120,24 +137,28 @@ jobs:
           SWIFT
           swiftc key.swift -o key
           [[ "$(defaults read local.musicwidget style 2>/dev/null)" != color ]]
-          ./mouse click 592 162; sleep 1; screencapture -x shot-menu.png
+          ./mouse click $GX $GY; sleep 1; screencapture -x shot-menu.png
           ./key 125 125; sleep 1; screencapture -x shot-menu-selected.png
           ./key 36; sleep 2
           style=$(defaults read local.musicwidget style); echo "STYLE after menu: $style"
           [[ "$style" == color ]] || { echo "FAIL: style not changed by the menu"; exit 1; }
-          ./mouse move 900 650; sleep 1; screencapture -x shot-color-live.png
-          # Size through the same menu: Liquid Glass, Coloré, Petit, Moyen, Grand -> 5 downs.
-          ./mouse click 592 162; sleep 1; ./key 125 125 125 125 125; sleep 1; screencapture -x shot-size-menu.png
+          ./mouse move 900 700; sleep 1; screencapture -x shot-color-live.png
+          # Size through the same menu: Liquid Glass, Coloré, Petit -> 3 downs.
+          TOP="$X $Y"
+          ./mouse click $GX $GY; sleep 1; ./key 125 125 125; sleep 1; screencapture -x shot-size-menu.png
           ./key 36; sleep 2
-          size=$(defaults read local.musicwidget size); echo "SIZE after menu: $size"
-          [[ "$size" == 300 ]] || { echo "FAIL: size not changed by the menu"; exit 1; }
-          ./mouse move 900 650; sleep 1; screencapture -x shot-large.png
+          locate
+          [[ "$W $H" == "170 170" ]] || { echo "FAIL: size not changed by the menu"; exit 1; }
+          [[ "$X $Y" == "$TOP" ]] || { echo "FAIL: top-left corner moved"; exit 1; }
+          ./mouse move 900 700; sleep 1; screencapture -x shot-small.png
           # Desktop level: an app window must cover the widget.
           open -a Music; sleep 3; screencapture -x shot-behind-window.png; ./hide
           pkill -x MusicWidget  # relaunch: the choices must persist
           open MusicWidget.app; sleep 5
+          locate
+          [[ "$W $H $X $Y" == "170 170 $TOP" ]] || { echo "FAIL: size or position not kept after relaunch"; exit 1; }
           screencapture -x shot-color.png
-          ./mouse move 512 246; sleep 1; screencapture -x shot-color-hover.png
+          ./mouse move $CX $CY; sleep 1; screencapture -x shot-color-hover.png
           echo "PLAYBACK TEST PASSED"
       - uses: actions/upload-artifact@v4
         if: always()
