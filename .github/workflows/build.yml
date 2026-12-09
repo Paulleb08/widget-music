@@ -12,6 +12,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pre-approve the Automation prompts (Music, Finder) before the widget's first launch
+        run: |
+          TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) SELECT DISTINCT service,client,client_type,2,auth_reason,auth_version,csreq,0,'com.apple.Music',flags,last_modified FROM access WHERE service='kTCCServiceAppleEvents'"
+          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) SELECT DISTINCT service,client,client_type,2,auth_reason,auth_version,csreq,0,'com.apple.finder',flags,last_modified FROM access WHERE service='kTCCServiceAppleEvents'"
+          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAppleEvents','local.musicwidget',0,2,3,1,0,'com.apple.Music',0,strftime('%s','now'))"
+          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAppleEvents','local.musicwidget',0,2,3,1,0,'com.apple.finder',0,strftime('%s','now'))"
       - name: Build with the Command Line Tools only (no full Xcode, like most users)
         run: DEVELOPER_DIR=/Library/Developer/CommandLineTools ./build.sh
       - name: Smoke test (the app must still be running after 8 s)
@@ -67,12 +74,6 @@ jobs:
           png('wall.png', (255, 140, 20), (70, 20, 140), 700)  # colored wallpaper, so the glass tint shows
           PY
 
-          # CI only: pre-approve the Automation prompt nobody can click on a headless runner.
-          TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
-          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) SELECT DISTINCT service,client,client_type,2,auth_reason,auth_version,csreq,0,'com.apple.Music',flags,last_modified FROM access WHERE service='kTCCServiceAppleEvents'"
-          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) SELECT DISTINCT service,client,client_type,2,auth_reason,auth_version,csreq,0,'com.apple.finder',flags,last_modified FROM access WHERE service='kTCCServiceAppleEvents'"
-          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAppleEvents','local.musicwidget',0,2,3,1,0,'com.apple.Music',0,strftime('%s','now'))"
-          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAppleEvents','local.musicwidget',0,2,3,1,0,'com.apple.finder',0,strftime('%s','now'))"
 
           osascript <<OSA
           tell application "Music"
@@ -151,6 +152,7 @@ jobs:
           if ! (( PX < X || PX > X + W || PY < Y || PY > Y + H )); then
             osascript -e 'tell application "Finder" to get {desktop position, name} of every item of desktop' || true
             log show --last 2m --style compact --predicate 'process == "MusicWidget"' 2>/dev/null | grep -i -E "error|finder" | tail -15 || true
+            screencapture -x shot-fail-icon.png
             echo "FAIL: the icon stayed under the widget"; exit 1
           fi
           ./mouse move 900 700; sleep 1; screencapture -x shot-playing.png
