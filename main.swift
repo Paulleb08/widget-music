@@ -32,39 +32,6 @@ func isMusicID(_ id: String) -> Bool {
     !id.isEmpty && id.allSatisfy(\.isHexDigit)
 }
 
-// The wallpaper's average color under `frame`, as Apple's glass widgets take it. nil when it can't be read.
-func wallpaperTint(under frame: NSRect) -> NSColor? {
-    guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
-          let url = NSWorkspace.shared.desktopImageURL(for: screen) else {
-        NSLog("MusicWidget wallpaper: no wallpaper file for this screen")
-        return nil
-    }
-    guard let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-        NSLog("MusicWidget wallpaper: cannot read %@", url.path)
-        return nil
-    }
-    // shortcut: assumes the wallpaper fills the screen (macOS's default); "fit" or "tile" give a slightly off tint.
-    let sf = screen.frame
-    let scale = max(sf.width / Double(image.width), sf.height / Double(image.height))
-    let dx = (Double(image.width) * scale - sf.width) / 2, dy = (Double(image.height) * scale - sf.height) / 2
-    let rect = CGRect(x: (frame.minX - sf.minX + dx) / scale, y: (sf.maxY - frame.maxY + dy) / scale,
-                      width: frame.width / scale, height: frame.height / scale)
-    let side = 8
-    guard let crop = image.cropping(to: rect.integral),
-          let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-    ctx.interpolationQuality = .high
-    ctx.draw(crop, in: CGRect(x: 0, y: 0, width: side, height: side))
-    guard let data = ctx.data?.bindMemory(to: UInt8.self, capacity: side * side * 4) else { return nil }
-    var sum = [0.0, 0.0, 0.0]
-    for i in 0..<side * side { for c in 0..<3 { sum[c] += Double(data[i * 4 + c]) } }
-    let n = Double(side * side) * 255
-    let average = NSColor(srgbRed: sum[0] / n, green: sum[1] / n, blue: sum[2] / n, alpha: 1)
-    NSLog("MusicWidget wallpaper: %@ -> %d %d %d", url.path, Int(sum[0] / n * 255), Int(sum[1] / n * 255), Int(sum[2] / n * 255))
-    return average
-}
-
 // Like Apple's widgets, keep desktop icons from hiding under the widget: Finder moves each one
 // to the nearest free spot. Finder's positions start at the main screen's top left and mark icon centers.
 func clearDesktopIcons(from frame: NSRect) {
@@ -127,8 +94,6 @@ final class NowPlaying: ObservableObject {
     @Published var playlists: [Playlist] = []  // the ones on the widget, at most 4
     // Not @State: its macro plugin ships only with full Xcode, not the Command Line Tools.
     @Published var hover = false
-    // The wallpaper's color under the widget, for the Liquid Glass look.
-    @Published var tint = NSColor(srgbRed: 0.31, green: 0.33, blue: 0.4, alpha: 1)  // until the wallpaper is read
     private var coverKey = ""
     private var playlistsLoaded = Date.distantPast
 
@@ -297,27 +262,6 @@ final class NowPlaying: ObservableObject {
     }
 }
 
-// Apple's Liquid Glass (macOS 26), clear variant: the wallpaper shows through, bent at the edges.
-// Before macOS 26, a blur of the wallpaper behind the window.
-struct DesktopGlass: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        #if compiler(>=6.2)
-        if #available(macOS 26, *) {
-            let glass = NSGlassEffectView()
-            glass.style = .clear
-            glass.cornerRadius = 22
-            return glass
-        }
-        #endif
-        let view = NSVisualEffectView()
-        view.material = .hudWindow
-        view.blendingMode = .behindWindow
-        view.state = .active  // the widget's app is never frontmost
-        return view
-    }
-    func updateNSView(_ view: NSView, context: Context) {}
-}
-
 struct Backdrop: ViewModifier {
     let colored: Bool
     let cover: NSImage?
@@ -339,9 +283,13 @@ struct Backdrop: ViewModifier {
                 .clipShape(shape)
                 .environment(\.colorScheme, .dark)
         } else if behindWindow {
+            // Clear glass over the real desktop, sharp like Apple's widgets: a faint sheen (which also keeps
+            // the clicks, since a window lets them through where it is fully transparent) and a lit rim.
             content
-                .background(DesktopGlass())
-                .overlay(shape.strokeBorder(.white.opacity(0.35), lineWidth: 1))  // glass rim
+                .background(Color.white.opacity(0.08))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.15)],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                                            lineWidth: 1))
         } else {
             #if compiler(>=6.2)
             if #available(macOS 26, *) {
@@ -402,17 +350,13 @@ struct WidgetView: View {
             .onEnded { _ in dragStart = nil; fitWindow() })
     }
 
-    // Liquid Glass, like Apple's Photos widget: the cover in gray, screened over the wallpaper's color
-    // (fitted on screenshots of both side by side). "Coloré" keeps the true colors.
+    // Liquid Glass, like Apple's Photos widget: the cover drawn in white, as opaque as it is bright, so its
+    // dark parts let the real wallpaper through (measured on screenshots of both side by side).
+    // "Coloré" keeps the true colors.
     @ViewBuilder private func art(_ image: NSImage) -> some View {
         let cover = Image(nsImage: image).resizable().scaledToFill()
         if glass {
-            ZStack {
-                Color(nsColor: np.tint)
-                cover.grayscale(1).blendMode(.screen)  // black becomes the tint, white stays white
-            }
-            .compositingGroup()
-            .opacity(0.95)
+            Color.white.mask(cover.luminanceToAlpha()).opacity(0.8)
         } else {
             cover
         }
@@ -545,15 +489,6 @@ panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
 panel.hidesOnDeactivate = false
 if !panel.setFrameUsingName("MusicWidget") { panel.center() }
 panel.setFrameAutosaveName("MusicWidget")
-// The tint follows the wallpaper under the widget: redone when either changes.
-var tintedFor = ""
-func retint(_ frame: NSRect) {
-    let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) })
-    let key = "\(screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0)?.path } ?? "") \(frame)"
-    guard key != tintedFor else { return }
-    tintedFor = key
-    if let tint = wallpaperTint(under: frame) { np.tint = tint }
-}
 // Called at launch, after a resize and after a move.
 fitWindow = {
     let size = host.fittingSize
@@ -561,15 +496,11 @@ fitWindow = {
     frame.origin.y += frame.height - size.height
     frame.size = size
     panel.setFrame(frame, display: true)
-    retint(frame)
     clearDesktopIcons(from: frame)
 }
 fitWindow()
 panel.orderFrontRegardless()
-// New files land anywhere on the desktop, and the wallpaper can change: check every few seconds.
+// New files land anywhere on the desktop: check for icons under the widget every few seconds.
 // shortcut: if Finder access is refused, this retries (and logs) every 5 s; add a back-off if that matters.
-Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
-    clearDesktopIcons(from: panel.frame)
-    retint(panel.frame)  // the wallpaper may have changed
-}
+Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in clearDesktopIcons(from: panel.frame) }
 app.run()

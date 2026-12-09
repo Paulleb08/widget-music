@@ -57,4 +57,4 @@ cd ~/widget-music && git pull && ./build.sh
 - **Icônes du bureau** : comme avec les widgets Apple, un fichier posé sous le widget est déplacé juste à côté (macOS demande une fois l'autorisation de contrôler Finder).
 - **Quitter** : roue crantée → Quitter.
 
-Le vrai effet Liquid Glass nécessite macOS 26 ; sur les versions plus anciennes, un flou translucide classique est utilisé.
+En Liquid Glass, la pochette est dessinée comme dans le widget Photos d'Apple : ses parties claires en blanc, ses parties sombres transparentes, pour voir le fond d'écran à travers.
