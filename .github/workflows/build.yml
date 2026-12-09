@@ -72,7 +72,9 @@ jobs:
           # CI only: pre-approve the Automation prompt nobody can click on a headless runner.
           TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
           sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) SELECT DISTINCT service,client,client_type,2,auth_reason,auth_version,csreq,0,'com.apple.Music',flags,last_modified FROM access WHERE service='kTCCServiceAppleEvents'"
+          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) SELECT DISTINCT service,client,client_type,2,auth_reason,auth_version,csreq,0,'com.apple.finder',flags,last_modified FROM access WHERE service='kTCCServiceAppleEvents'"
           sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAppleEvents','local.musicwidget',0,2,3,1,0,'com.apple.Music',0,strftime('%s','now'))"
+          sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAppleEvents','local.musicwidget',0,2,3,1,0,'com.apple.finder',0,strftime('%s','now'))"
 
           osascript <<OSA
           tell application "Music"
@@ -138,7 +140,17 @@ jobs:
           sleep 5
           expect start "playing | Test Track 1"
           locate
-          [[ "$W $H" == "364 382" ]] || { echo "FAIL: default size is not Apple's large widget"; exit 1; }
+          [[ "$W $H" == "344 344" ]] || { echo "FAIL: default size is not Apple's large widget"; exit 1; }
+          # A file dropped under the widget is moved out by Finder, like with Apple's widgets.
+          touch ~/Desktop/ci-doc.txt; sleep 3
+          osascript -e "tell application \"Finder\" to set desktop position of item \"ci-doc.txt\" of desktop to {$((X + W / 2)), $((Y + H / 2))}"
+          for i in $(seq 1 15); do
+            P=$(osascript -e 'tell application "Finder" to get desktop position of item "ci-doc.txt" of desktop' | tr -d ' ')
+            PX=${P%,*}; PY=${P#*,}
+            (( PX < X || PX > X + W || PY < Y || PY > Y + H )) && break; sleep 1
+          done
+          echo "DESKTOP ICON: widget $X $Y $W $H, icon at $P"
+          (( PX < X || PX > X + W || PY < Y || PY > Y + H )) || { echo "FAIL: the icon stayed under the widget"; exit 1; }
           ./mouse move 900 700; sleep 1; screencapture -x shot-playing.png
           ./mouse move $CX $CY; sleep 1; screencapture -x shot-playing-hover.png
           ./mouse click $CX $CY; sleep 2; expect pause "paused | Test Track 1"
@@ -179,7 +191,7 @@ jobs:
           ./mouse click $GX $GY; sleep 1; ./key 125 125 125; sleep 1; screencapture -x shot-size-menu.png
           ./key 36; sleep 2
           locate
-          [[ "$W $H" == "170 170" ]] || { echo "FAIL: size not changed by the menu"; exit 1; }
+          [[ "$W $H" == "164 164" ]] || { echo "FAIL: size not changed by the menu"; exit 1; }
           [[ "$X $Y" == "$TOP" ]] || { echo "FAIL: top-left corner moved"; exit 1; }
           ./mouse move 900 700; sleep 1; screencapture -x shot-small.png
           # Desktop level: an app window must cover the widget.
@@ -187,7 +199,7 @@ jobs:
           pkill -x MusicWidget  # relaunch: the choices must persist
           open MusicWidget.app; sleep 5
           locate
-          [[ "$W $H $X $Y" == "170 170 $TOP" ]] || { echo "FAIL: size or position not kept after relaunch"; exit 1; }
+          [[ "$W $H $X $Y" == "164 164 $TOP" ]] || { echo "FAIL: size or position not kept after relaunch"; exit 1; }
           screencapture -x shot-color.png
           ./mouse move $CX $CY; sleep 1; screencapture -x shot-color-hover.png
           # Move by dragging, then lock the position through the menu (5th item) and check it stays put.

@@ -32,6 +32,76 @@ func isMusicID(_ id: String) -> Bool {
     !id.isEmpty && id.allSatisfy(\.isHexDigit)
 }
 
+// The wallpaper's color under `frame`, made vivid the way Apple tints its widgets. nil when it can't be read.
+func wallpaperTint(under frame: NSRect) -> NSColor? {
+    guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
+          let url = NSWorkspace.shared.desktopImageURL(for: screen),
+          let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    // shortcut: assumes the wallpaper fills the screen (macOS's default); "fit" or "tile" give a slightly off tint.
+    let sf = screen.frame
+    let scale = max(sf.width / Double(image.width), sf.height / Double(image.height))
+    let dx = (Double(image.width) * scale - sf.width) / 2, dy = (Double(image.height) * scale - sf.height) / 2
+    let rect = CGRect(x: (frame.minX - sf.minX + dx) / scale, y: (sf.maxY - frame.maxY + dy) / scale,
+                      width: frame.width / scale, height: frame.height / scale)
+    let side = 8
+    guard let crop = image.cropping(to: rect.integral),
+          let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    ctx.interpolationQuality = .high
+    ctx.draw(crop, in: CGRect(x: 0, y: 0, width: side, height: side))
+    guard let data = ctx.data?.bindMemory(to: UInt8.self, capacity: side * side * 4) else { return nil }
+    var sum = [0.0, 0.0, 0.0]
+    for i in 0..<side * side { for c in 0..<3 { sum[c] += Double(data[i * 4 + c]) } }
+    let n = Double(side * side) * 255
+    let average = NSColor(srgbRed: sum[0] / n, green: sum[1] / n, blue: sum[2] / n, alpha: 1)
+    return NSColor(hue: average.hueComponent, saturation: min(average.saturationComponent * 1.3, 0.75),
+                   brightness: 0.82, alpha: 1)
+}
+
+// Like Apple's widgets, keep desktop icons from hiding under the widget: Finder moves each one
+// to the nearest free spot. Finder's positions start at the main screen's top left and mark icon centers.
+func clearDesktopIcons(from frame: NSRect) {
+    guard let main = NSScreen.screens.first else { return }
+    let script = """
+    tell application "Finder"
+        set ps to desktop position of every item of desktop
+        set ns to name of every item of desktop
+    end tell
+    set out to ""
+    repeat with k from 1 to count of ns
+        set out to out & (item 1 of item k of ps) & tab & (item 2 of item k of ps) & tab & (item k of ns) & linefeed
+    end repeat
+    return out
+    """
+    guard let text = osa(script)?.stringValue else { return }
+    var icons = text.split(separator: "\n").compactMap { line -> (at: NSPoint, name: String)? in
+        let f = line.components(separatedBy: "\t")
+        guard f.count == 3, let x = Double(f[0]), let y = Double(f[1]) else { return nil }
+        return (NSPoint(x: x, y: y), f[2])
+    }
+    let top = main.frame.maxY
+    // The widget plus room for an icon and its name.
+    let widget = NSRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
+        .insetBy(dx: -45, dy: -50)
+    let vf = main.visibleFrame
+    let usable = NSRect(x: vf.minX, y: top - vf.maxY, width: vf.width, height: vf.height).insetBy(dx: 50, dy: 50)
+    for k in icons.indices where widget.contains(icons[k].at) {
+        let start = icons[k].at
+        var spots: [NSPoint] = []
+        for i in -12...12 { for j in -8...8 { spots.append(NSPoint(x: start.x + Double(i) * 100, y: start.y + Double(j) * 110)) } }
+        let free = spots.filter { s in
+            usable.contains(s) && !widget.contains(s)
+                && icons.indices.allSatisfy { $0 == k || abs(icons[$0].at.x - s.x) >= 90 || abs(icons[$0].at.y - s.y) >= 100 }
+        }
+        guard let spot = free.min(by: { hypot($0.x - start.x, $0.y - start.y) < hypot($1.x - start.x, $1.y - start.y) })
+        else { continue }
+        let name = icons[k].name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        _ = osa("tell application \"Finder\" to set desktop position of item \"\(name)\" of desktop to {\(Int(spot.x)), \(Int(spot.y))}")
+        icons[k].at = spot
+    }
+}
+
 struct Playlist: Identifiable {
     let id: String
     let name: String
@@ -51,6 +121,8 @@ final class NowPlaying: ObservableObject {
     @Published var playlists: [Playlist] = []  // the ones on the widget, at most 4
     // Not @State: its macro plugin ships only with full Xcode, not the Command Line Tools.
     @Published var hover = false
+    // The wallpaper's color under the widget, for the Liquid Glass look.
+    @Published var tint = NSColor(srgbRed: 0.25, green: 0.5, blue: 0.82, alpha: 1)
     private var coverKey = ""
     private var playlistsLoaded = Date.distantPast
 
@@ -281,10 +353,9 @@ struct Backdrop: ViewModifier {
 struct WidgetView: View {
     @ObservedObject var np: NowPlaying
     @AppStorage("style") private var style = "glass"
-    // Apple's desktop widget sizes, in points: small 170 x 170, large 364 x 382.
-    @AppStorage("size") private var size = 364.0
+    // Apple's desktop widget sizes on macOS 26, measured: small 164 x 164, large 344 x 344.
+    @AppStorage("size") private var size = 344.0
     @AppStorage("locked") private var locked = false
-    private var height: Double { size >= 364 ? 382 : size }
     private var k: Double { size / 250 }
     private var glass: Bool { style != "color" }
 
@@ -298,7 +369,7 @@ struct WidgetView: View {
                 Image(systemName: "music.note").font(.system(size: 60 * k)).foregroundStyle(.secondary)
             }
         }
-        .frame(width: size, height: height)
+        .frame(width: size, height: size)
         .overlay { controls.opacity(np.hover ? 1 : 0) }
         .modifier(Backdrop(colored: !glass, cover: np.cover, behindWindow: true))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -322,14 +393,23 @@ struct WidgetView: View {
                 window.setFrameOrigin(NSPoint(x: start.origin.x + mouse.x - start.mouse.x,
                                               y: start.origin.y + mouse.y - start.mouse.y))
             }
-            .onEnded { _ in dragStart = nil })
+            .onEnded { _ in dragStart = nil; fitWindow() })
     }
 
-    // Liquid Glass: the cover keeps its colors but lets the glass and the wallpaper show through.
-    // "Coloré" shows it opaque.
-    private func art(_ image: NSImage) -> some View {
-        Image(nsImage: image).resizable().scaledToFill()
-            .opacity(glass ? 0.55 : 1)
+    // Liquid Glass, like Apple's Photos widget: the cover's light and shade in the wallpaper's color,
+    // a little see-through. "Coloré" keeps the true colors.
+    @ViewBuilder private func art(_ image: NSImage) -> some View {
+        let cover = Image(nsImage: image).resizable().scaledToFill()
+        if glass {
+            ZStack {
+                Color(nsColor: np.tint)
+                cover.grayscale(1).blendMode(.screen)  // black becomes the tint, white stays white
+            }
+            .compositingGroup()
+            .opacity(0.85)
+        } else {
+            cover
+        }
     }
 
     // Shown when nothing plays: up to 4 playlists; a click plays one in random order.
@@ -348,7 +428,7 @@ struct WidgetView: View {
                             Image(systemName: "music.note.list").font(.system(size: 30 * k))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        if size >= 364 {
+                        if size >= 344 {
                             Text(p.name).font(.caption.bold()).lineLimit(1)
                                 .foregroundStyle(.white).shadow(radius: 3).padding(8)
                         }
@@ -369,8 +449,8 @@ struct WidgetView: View {
         }
         .pickerStyle(.inline)
         Picker("Taille", selection: $size) {
-            Text("Petit").tag(170.0)
-            Text("Grand").tag(364.0)
+            Text("Petit").tag(164.0)
+            Text("Grand").tag(344.0)
         }
         .pickerStyle(.inline)
         Menu("Playlists affichées") {
@@ -440,10 +520,11 @@ final class Panel: NSPanel {
 }
 
 let defaults = UserDefaults.standard
-if defaults.object(forKey: "size") != nil, defaults.double(forKey: "size") != 170 { defaults.set(364.0, forKey: "size") }
+if let saved = defaults.object(forKey: "size") as? Double { defaults.set(saved < 300 ? 164.0 : 344.0, forKey: "size") }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let host = NSHostingView(rootView: WidgetView(np: NowPlaying()))
+let np = NowPlaying()
+let host = NSHostingView(rootView: WidgetView(np: np))
 let panel = Panel(
     contentRect: NSRect(origin: .zero, size: host.fittingSize),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -458,13 +539,19 @@ panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
 panel.hidesOnDeactivate = false
 if !panel.setFrameUsingName("MusicWidget") { panel.center() }
 panel.setFrameAutosaveName("MusicWidget")
+// Called at launch, after a resize and after a move.
 fitWindow = {
     let size = host.fittingSize
     var frame = panel.frame
     frame.origin.y += frame.height - size.height
     frame.size = size
     panel.setFrame(frame, display: true)
+    if let tint = wallpaperTint(under: frame) { np.tint = tint }
+    clearDesktopIcons(from: frame)
 }
 fitWindow()
 panel.orderFrontRegardless()
+// New files land anywhere on the desktop: check for icons under the widget every few seconds.
+// shortcut: if Finder access is refused, this retries (and logs) every 5 s; add a back-off if that matters.
+Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in clearDesktopIcons(from: panel.frame) }
 app.run()

@@ -13,6 +13,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Pour afficher le morceau en cours et contrôler la lecture.</string>
+	<string>Pour afficher le morceau en cours, contrôler la lecture et écarter les icônes du bureau de sous le widget.</string>
 </dict>
 </plist>
