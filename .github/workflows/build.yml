@@ -148,7 +148,11 @@ jobs:
             (( PX < X || PX > X + W || PY < Y || PY > Y + H )) && break; sleep 1
           done
           echo "DESKTOP ICON: widget $X $Y $W $H, icon at $P"
-          (( PX < X || PX > X + W || PY < Y || PY > Y + H )) || { echo "FAIL: the icon stayed under the widget"; exit 1; }
+          if ! (( PX < X || PX > X + W || PY < Y || PY > Y + H )); then
+            osascript -e 'tell application "Finder" to get {desktop position, name} of every item of desktop' || true
+            log show --last 2m --style compact --predicate 'process == "MusicWidget"' 2>/dev/null | grep -i -E "error|finder" | tail -15 || true
+            echo "FAIL: the icon stayed under the widget"; exit 1
+          fi
           ./mouse move 900 700; sleep 1; screencapture -x shot-playing.png
           ./mouse move $CX $CY; sleep 1; screencapture -x shot-playing-hover.png
           ./mouse click $CX $CY; sleep 2; expect pause "paused | Test Track 1"
