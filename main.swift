@@ -219,16 +219,25 @@ final class NowPlaying: ObservableObject {
     }
 }
 
-// A blur of whatever is behind the window (the wallpaper), so it takes the desktop's colors.
-struct DesktopBlur: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
+// Apple's Liquid Glass (macOS 26), clear variant: the wallpaper shows through, bent at the edges.
+// Before macOS 26, a blur of the wallpaper behind the window.
+struct DesktopGlass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            let glass = NSGlassEffectView()
+            glass.style = .clear
+            glass.cornerRadius = 22
+            return glass
+        }
+        #endif
         let view = NSVisualEffectView()
-        view.material = .popover
+        view.material = .hudWindow
         view.blendingMode = .behindWindow
         view.state = .active  // the widget's app is never frontmost
         return view
     }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 struct Backdrop: ViewModifier {
@@ -253,7 +262,7 @@ struct Backdrop: ViewModifier {
                 .environment(\.colorScheme, .dark)
         } else if behindWindow {
             content
-                .background(DesktopBlur())
+                .background(DesktopGlass())
                 .overlay(shape.strokeBorder(.white.opacity(0.35), lineWidth: 1))  // glass rim
         } else {
             #if compiler(>=6.2)
@@ -316,12 +325,11 @@ struct WidgetView: View {
             .onEnded { _ in dragStart = nil })
     }
 
-    // Liquid Glass, like Apple's Photos widget in its clear look: a grayscale, see-through image
-    // that the blurred wallpaper behind it tints. "Coloré" keeps the true colors.
+    // Liquid Glass: the cover keeps its colors but lets the glass and the wallpaper show through.
+    // "Coloré" shows it opaque.
     private func art(_ image: NSImage) -> some View {
         Image(nsImage: image).resizable().scaledToFill()
-            .saturation(glass ? 0 : 1)
-            .opacity(glass ? 0.6 : 1)
+            .opacity(glass ? 0.55 : 1)
     }
 
     // Shown when nothing plays: up to 4 playlists; a click plays one in random order.
