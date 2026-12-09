@@ -32,11 +32,17 @@ func isMusicID(_ id: String) -> Bool {
     !id.isEmpty && id.allSatisfy(\.isHexDigit)
 }
 
-// The wallpaper's color under `frame`, made vivid the way Apple tints its widgets. nil when it can't be read.
+// The wallpaper's average color under `frame`, as Apple's glass widgets take it. nil when it can't be read.
 func wallpaperTint(under frame: NSRect) -> NSColor? {
     guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
-          let url = NSWorkspace.shared.desktopImageURL(for: screen),
-          let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+          let url = NSWorkspace.shared.desktopImageURL(for: screen) else {
+        NSLog("MusicWidget wallpaper: no wallpaper file for this screen")
+        return nil
+    }
+    guard let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        NSLog("MusicWidget wallpaper: cannot read %@", url.path)
+        return nil
+    }
     // shortcut: assumes the wallpaper fills the screen (macOS's default); "fit" or "tile" give a slightly off tint.
     let sf = screen.frame
     let scale = max(sf.width / Double(image.width), sf.height / Double(image.height))
@@ -55,8 +61,8 @@ func wallpaperTint(under frame: NSRect) -> NSColor? {
     for i in 0..<side * side { for c in 0..<3 { sum[c] += Double(data[i * 4 + c]) } }
     let n = Double(side * side) * 255
     let average = NSColor(srgbRed: sum[0] / n, green: sum[1] / n, blue: sum[2] / n, alpha: 1)
-    return NSColor(hue: average.hueComponent, saturation: min(average.saturationComponent * 1.3, 0.75),
-                   brightness: 0.82, alpha: 1)
+    NSLog("MusicWidget wallpaper: %@ -> %d %d %d", url.path, Int(sum[0] / n * 255), Int(sum[1] / n * 255), Int(sum[2] / n * 255))
+    return average
 }
 
 // Like Apple's widgets, keep desktop icons from hiding under the widget: Finder moves each one
@@ -122,7 +128,7 @@ final class NowPlaying: ObservableObject {
     // Not @State: its macro plugin ships only with full Xcode, not the Command Line Tools.
     @Published var hover = false
     // The wallpaper's color under the widget, for the Liquid Glass look.
-    @Published var tint = NSColor(srgbRed: 0.25, green: 0.5, blue: 0.82, alpha: 1)
+    @Published var tint = NSColor(srgbRed: 0.31, green: 0.33, blue: 0.4, alpha: 1)  // until the wallpaper is read
     private var coverKey = ""
     private var playlistsLoaded = Date.distantPast
 
@@ -396,8 +402,8 @@ struct WidgetView: View {
             .onEnded { _ in dragStart = nil; fitWindow() })
     }
 
-    // Liquid Glass, like Apple's Photos widget: the cover's light and shade in the wallpaper's color,
-    // a little see-through. "Coloré" keeps the true colors.
+    // Liquid Glass, like Apple's Photos widget: the cover in gray, screened over the wallpaper's color
+    // (fitted on screenshots of both side by side). "Coloré" keeps the true colors.
     @ViewBuilder private func art(_ image: NSImage) -> some View {
         let cover = Image(nsImage: image).resizable().scaledToFill()
         if glass {
@@ -406,7 +412,7 @@ struct WidgetView: View {
                 cover.grayscale(1).blendMode(.screen)  // black becomes the tint, white stays white
             }
             .compositingGroup()
-            .opacity(0.85)
+            .opacity(0.95)
         } else {
             cover
         }
