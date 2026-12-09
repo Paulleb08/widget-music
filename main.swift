@@ -539,6 +539,15 @@ panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
 panel.hidesOnDeactivate = false
 if !panel.setFrameUsingName("MusicWidget") { panel.center() }
 panel.setFrameAutosaveName("MusicWidget")
+// The tint follows the wallpaper under the widget: redone when either changes.
+var tintedFor = ""
+func retint(_ frame: NSRect) {
+    let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) })
+    let key = "\(screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0)?.path } ?? "") \(frame)"
+    guard key != tintedFor else { return }
+    tintedFor = key
+    if let tint = wallpaperTint(under: frame) { np.tint = tint }
+}
 // Called at launch, after a resize and after a move.
 fitWindow = {
     let size = host.fittingSize
@@ -546,12 +555,15 @@ fitWindow = {
     frame.origin.y += frame.height - size.height
     frame.size = size
     panel.setFrame(frame, display: true)
-    if let tint = wallpaperTint(under: frame) { np.tint = tint }
+    retint(frame)
     clearDesktopIcons(from: frame)
 }
 fitWindow()
 panel.orderFrontRegardless()
-// New files land anywhere on the desktop: check for icons under the widget every few seconds.
+// New files land anywhere on the desktop, and the wallpaper can change: check every few seconds.
 // shortcut: if Finder access is refused, this retries (and logs) every 5 s; add a back-off if that matters.
-Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in clearDesktopIcons(from: panel.frame) }
+Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+    clearDesktopIcons(from: panel.frame)
+    retint(panel.frame)  // the wallpaper may have changed
+}
 app.run()
