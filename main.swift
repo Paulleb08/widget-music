@@ -332,10 +332,7 @@ struct WidgetView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(np.title.isEmpty ? "Aucune lecture" : "\(np.title), \(np.artist)")
-        .onHover { inside in
-            withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside }
-            if !inside { np.adjusting = false }  // the slider goes away with the mouse
-        }
+        .onHover { inside in withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside } }
         .contextMenu { settings }  // right-click, like Apple's desktop widgets
         .onChange(of: size) { _ in DispatchQueue.main.async { fitWindow() } }
         // Moved by hand rather than with isMovableByWindowBackground, which is unreliable over SwiftUI content.
@@ -374,9 +371,12 @@ struct WidgetView: View {
     private var transparencySlider: some View {
         VStack(spacing: 4) {
             Text("Transparence \(Int((transparency * 100).rounded())) %").font(.caption.bold())
-            Slider(value: $transparency, in: 0...1) { Text("Transparence") }
-                .labelsHidden()
-                .controlSize(.small)
+            HStack(spacing: 8) {
+                Slider(value: $transparency, in: 0...1) { Text("Transparence") }
+                    .labelsHidden()
+                    .controlSize(.small)
+                Button("OK") { np.adjusting = false }
+            }
         }
         .padding(10)
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
