@@ -94,6 +94,7 @@ final class NowPlaying: ObservableObject {
     @Published var playlists: [Playlist] = []  // the ones on the widget, at most 4
     // Not @State: its macro plugin ships only with full Xcode, not the Command Line Tools.
     @Published var hover = false
+    @Published var adjusting = false  // the transparency slider is showing
     private var coverKey = ""
     private var playlistsLoaded = Date.distantPast
 
@@ -310,6 +311,7 @@ struct WidgetView: View {
     // Apple's desktop widget sizes on macOS 26, measured: small 164 x 164, large 344 x 344.
     @AppStorage("size") private var size = 344.0
     @AppStorage("locked") private var locked = false
+    @AppStorage("transparency") private var transparency = 0.5  // Liquid Glass: 0 opaque, 1 see-through
     private var k: Double { size / 250 }
     private var glass: Bool { style != "color" }
 
@@ -325,17 +327,21 @@ struct WidgetView: View {
         }
         .frame(width: size, height: size)
         .overlay { controls.opacity(np.hover ? 1 : 0) }
+        .overlay(alignment: .bottom) { if np.adjusting { transparencySlider } }
         .modifier(Backdrop(colored: !glass, cover: np.cover, behindWindow: true))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(np.title.isEmpty ? "Aucune lecture" : "\(np.title), \(np.artist)")
-        .onHover { inside in withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside } }
+        .onHover { inside in
+            withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside }
+            if !inside { np.adjusting = false }  // the slider goes away with the mouse
+        }
         .contextMenu { settings }  // right-click, like Apple's desktop widgets
         .onChange(of: size) { _ in DispatchQueue.main.async { fitWindow() } }
         // Moved by hand rather than with isMovableByWindowBackground, which is unreliable over SwiftUI content.
         .gesture(DragGesture(minimumDistance: 3)
             .onChanged { drag in
-                guard !locked, let window = NSApp.windows.first(where: { $0 is Panel }) else { return }
+                guard !locked, !np.adjusting, let window = NSApp.windows.first(where: { $0 is Panel }) else { return }
                 let mouse = NSEvent.mouseLocation
                 // The gesture fires only after a few points of movement: start from where the press was.
                 // (SwiftUI's y axis points down, the screen's up.)
@@ -350,16 +356,33 @@ struct WidgetView: View {
             .onEnded { _ in dragStart = nil; fitWindow() })
     }
 
-    // Liquid Glass, like Apple's Photos widget: the cover drawn in white, as opaque as it is bright, so its
-    // dark parts let the real wallpaper through (measured on screenshots of both side by side).
+    // Liquid Glass: from an opaque black-and-white cover (transparency 0) to Apple's Photos widget look
+    // (1): the cover in white, as opaque as it is bright, its dark parts letting the wallpaper through.
     // "Coloré" keeps the true colors.
     @ViewBuilder private func art(_ image: NSImage) -> some View {
         let cover = Image(nsImage: image).resizable().scaledToFill()
         if glass {
-            Color.white.mask(cover.luminanceToAlpha()).opacity(0.8)
+            ZStack {
+                cover.grayscale(1).opacity(1 - transparency)
+                Color.white.mask(cover.luminanceToAlpha()).opacity(0.8 * transparency)
+            }
         } else {
             cover
         }
+    }
+
+    private var transparencySlider: some View {
+        VStack(spacing: 4) {
+            Text("Transparence \(Int((transparency * 100).rounded())) %").font(.caption.bold())
+            Slider(value: $transparency, in: 0...1) { Text("Transparence") }
+                .labelsHidden()
+                .controlSize(.small)
+        }
+        .padding(10)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .padding(10)
     }
 
     // Shown when nothing plays: up to 4 playlists; a click plays one in random order.
@@ -417,6 +440,9 @@ struct WidgetView: View {
         }
         Divider()
         Toggle("Verrouiller la position", isOn: $locked)
+        if glass {
+            Button("Transparence…") { np.adjusting = true }  // a menu can't hold a slider: it shows on the widget
+        }
         Button("Quitter") { NSApp.terminate(nil) }
     }
 

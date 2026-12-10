@@ -184,6 +184,13 @@ jobs:
           SWIFT
           swiftc key.swift -o key
           [[ "$(defaults read local.musicwidget style 2>/dev/null)" != color ]]
+          # Transparency: gear, then Liquid Glass, Coloré, Petit, Grand, Playlists, Verrouiller, Transparence -> 7 downs.
+          # The slider shows at the bottom of the widget; a click at its left end sets 0 % (opaque).
+          ./mouse click $GX $GY; sleep 1; ./key 125 125 125 125 125 125 125 36; sleep 1; screencapture -x shot-transparency.png
+          ./mouse click $((X + 21)) $((Y + H - 28)); sleep 1
+          T=$(defaults read local.musicwidget transparency 2>&1); echo "TRANSPARENCY: $T"
+          awk -v t="$T" 'BEGIN { exit !(t + 0 < 0.1) }' || { echo "FAIL: the slider did not set the transparency"; exit 1; }
+          ./mouse move 900 700; sleep 1; screencapture -x shot-opaque.png
           ./mouse click $GX $GY; sleep 1; screencapture -x shot-menu.png
           ./key 125 125; sleep 1; screencapture -x shot-menu-selected.png
           ./key 36; sleep 2
