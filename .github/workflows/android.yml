@@ -1,0 +1,58 @@
+name: android
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+concurrency:  # its own group: sharing the macOS one would cancel it
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write  # to publish the APK
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build, unit tests, lint
+        run: ./gradlew --no-daemon test lintDebug assembleDebug
+      - name: Let the runner use KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Smoke test on Android 14 (install, widget registered, settings open without crash)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: android
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell cmd notification allow_listener local.musicwidget/local.musicwidget.MediaListener
+            adb shell am start -W -n local.musicwidget/.SettingsActivity
+            sleep 5
+            adb shell pidof local.musicwidget
+            adb shell dumpsys appwidget | grep -q 'local.musicwidget/.MusicWidget' && echo WIDGET REGISTERED
+            adb shell dumpsys notification | grep -q 'local.musicwidget/local.musicwidget.MediaListener' && echo LISTENER BOUND
+            adb exec-out screencap -p > settings.png
+            adb logcat -d -b crash | tee crash.txt; test ! -s crash.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screenshot
+          path: android/settings.png
+      - name: Publish the APK (release android-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk MusicWidget.apk
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest MusicWidget.apk --target "$GITHUB_SHA" \
+            --title "Music Widget pour Android" --notes "Dernière version, construite depuis $GITHUB_SHA."

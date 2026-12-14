@@ -1,5 +1,7 @@
 name: build
-on: push
+on:
+  push:
+    paths-ignore: ['android/**', '.github/workflows/android.yml']
 concurrency:  # a new push cancels the run still going for the previous one
   group: ${{ github.ref }}
   cancel-in-progress: true

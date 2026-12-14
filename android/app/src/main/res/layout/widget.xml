@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- @android:id/background gets the system's rounded widget corners. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/glass"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_note"
+        android:contentDescription="@string/app_name" />
+
+    <FrameLayout
+        android:id="@+id/controls"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#40000000"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="horizontal">
+            <ImageButton android:id="@+id/prev" android:layout_width="44dp" android:layout_height="44dp"
+                android:background="@null" android:src="@drawable/ic_prev" android:contentDescription="Précédent" />
+            <ImageButton android:id="@+id/playpause" android:layout_width="56dp" android:layout_height="56dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@null" android:src="@drawable/ic_play" android:contentDescription="Lecture ou pause" />
+            <ImageButton android:id="@+id/next" android:layout_width="44dp" android:layout_height="44dp"
+                android:background="@null" android:src="@drawable/ic_next" android:contentDescription="Suivant" />
+        </LinearLayout>
+
+        <ImageButton android:id="@+id/settings" android:layout_width="40dp" android:layout_height="40dp"
+            android:layout_gravity="top|end"
+            android:background="@null" android:src="@drawable/ic_gear" android:contentDescription="Paramètres" />
+    </FrameLayout>
+</FrameLayout>

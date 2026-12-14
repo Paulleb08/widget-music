@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'local.musicwidget'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'local.musicwidget'
+        minSdk 31  // Android 12: rounded widgets and widget sizes in cells
+        targetSdk 36
+        versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()  // each CI build installs over the last
+        versionName '1.0'
+    }
+    // One fixed key, so a new APK installs over the previous one instead of being refused.
+    signingConfigs {
+        shared {
+            storeFile file('../musicwidget.keystore')
+            storePassword 'android'
+            keyAlias 'musicwidget'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.shared }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

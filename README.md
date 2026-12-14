@@ -58,3 +58,18 @@ cd ~/widget-music && git pull && ./build.sh
 - **Quitter** : roue crantée → Quitter.
 
 En Liquid Glass, la pochette est dessinée comme dans le widget Photos d'Apple : ses parties claires en blanc, ses parties sombres transparentes, pour voir le fond d'écran à travers.
+
+## Android (Android 12 ou plus récent)
+
+Le même widget pour l'écran d'accueil Android : la cover d'Apple Music en direct, en Liquid Glass ou Coloré.
+
+1. Sur le téléphone, télécharge l'APK : https://github.com/Paulleb08/widget-music/releases/download/android-latest/MusicWidget.apk
+2. Ouvre le fichier téléchargé et autorise l'installation (« Autoriser cette source » pour ton navigateur).
+3. Ouvre l'app **Music Widget** → **Autoriser l'accès aux notifications** → active **Music Widget**.
+   Si Android refuse (« paramètre restreint ») : Paramètres → Applications → Music Widget → ⋮ en haut à droite → **Autoriser les paramètres restreints**, puis recommence.
+4. Appui long sur l'écran d'accueil → **Widgets** → **Music Widget** → glisse-le où tu veux (taille modifiable).
+
+Utilisation : touche la cover pour afficher ⏮ ⏯ ⏭ et ⚙ (paramètres : style et curseur de transparence 0–100 %), retouche pour les cacher.
+Sans musique en cours, toucher le widget ouvre Apple Music.
+
+Mettre à jour : retélécharge l'APK et installe-le par-dessus, les réglages sont gardés.
