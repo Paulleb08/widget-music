@@ -39,8 +39,8 @@ jobs:
             adb shell am start -W -n local.musicwidget/.SettingsActivity
             sleep 5
             adb shell pidof local.musicwidget
-            adb shell dumpsys appwidget | grep -q 'local.musicwidget/.MusicWidget' && echo WIDGET REGISTERED
-            adb shell dumpsys notification | grep -q 'local.musicwidget/local.musicwidget.MediaListener' && echo LISTENER BOUND
+            adb shell dumpsys appwidget | grep -q 'local.musicwidget.MusicWidget' && echo WIDGET REGISTERED
+            adb shell dumpsys notification | grep -q 'local.musicwidget.MediaListener' && echo LISTENER BOUND
             adb exec-out screencap -p > settings.png
             adb logcat -d -b crash | tee crash.txt; test ! -s crash.txt
       - uses: actions/upload-artifact@v4
