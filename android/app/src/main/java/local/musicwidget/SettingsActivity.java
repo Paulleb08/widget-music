@@ -10,6 +10,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -26,8 +27,7 @@ public class SettingsActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad * 2, pad, pad);
-        root.setFitsSystemWindows(true);
+        root.setPadding(pad, pad, pad, pad);
 
         access = new Button(this);
         access.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
@@ -76,7 +76,10 @@ public class SettingsActivity extends Activity {
         done.setText("OK");
         done.setOnClickListener(v -> finish());
         root.addView(done);
-        setContentView(root);
+        ScrollView page = new ScrollView(this);  // takes the system bars' insets, so root keeps its margins
+        page.setFitsSystemWindows(true);
+        page.addView(root);
+        setContentView(page);
 
         // Opened to place a new widget: accept it.
         int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
