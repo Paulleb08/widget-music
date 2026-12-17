@@ -59,7 +59,8 @@ public class SquareTest extends InstrumentationTestCase {
         v.setImageViewBitmap(R.id.cover, art);
         v.setViewVisibility(R.id.controls, controls ? View.VISIBLE : View.GONE);
         View w = v.apply(c, new FrameLayout(c));
-        int width = 440, height = 540;  // a taller-than-wide cell, as some launchers give
+        float dp = c.getResources().getDisplayMetrics().density;
+        int width = (int) (170 * dp), height = (int) (210 * dp);  // a 2x2 cell, taller than wide as some launchers give
         w.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         w.layout(0, 0, width, height);
