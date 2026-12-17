@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF000000"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/app_name"
+            android:textColor="#FFFFFFFF"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#FF8E8E93"
+            android:textSize="15sp" />
+
+        <!-- The real widget, drawn live by MusicWidget.render. -->
+        <FrameLayout
+            android:id="@+id/preview"
+            android:layout_width="220dp"
+            android:layout_height="220dp"
+            android:layout_marginTop="32dp"
+            android:elevation="24dp"
+            android:outlineProvider="none" />
+
+        <Button
+            android:id="@+id/add"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="36dp"
+            android:background="@drawable/pill_primary"
+            android:stateListAnimator="@null"
+            android:text="Ajouter à l'écran d'accueil"
+            android:textAllCaps="false"
+            android:textColor="#FF000000"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="36dp"
+            android:gravity="center"
+            android:text="Appui long sur l'écran d'accueil → Widgets → Music Widget"
+            android:textColor="#FF8E8E93"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/access"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/pill_dark"
+            android:stateListAnimator="@null"
+            android:text="Autoriser l'accès à Apple Music"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="17sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/card"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Style"
+                android:textColor="#FF8E8E93"
+                android:textSize="13sp" />
+
+            <RadioGroup
+                android:id="@+id/style"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/pill_dark"
+                android:orientation="horizontal"
+                android:padding="4dp">
+                <RadioButton
+                    android:id="@+id/glass"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/segment"
+                    android:button="@null"
+                    android:gravity="center"
+                    android:text="Liquid Glass"
+                    android:textColor="@color/segment_text"
+                    android:textSize="15sp" />
+                <RadioButton
+                    android:id="@+id/color"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/segment"
+                    android:button="@null"
+                    android:gravity="center"
+                    android:text="Coloré"
+                    android:textColor="@color/segment_text"
+                    android:textSize="15sp" />
+            </RadioGroup>
+
+            <LinearLayout
+                android:id="@+id/transparency_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="vertical">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Transparence"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:id="@+id/percent"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="#FF8E8E93"
+                        android:textSize="17sp" />
+                </LinearLayout>
+                <SeekBar
+                    android:id="@+id/transparency"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:contentDescription="Transparence"
+                    android:max="100"
+                    android:progressBackgroundTint="#FF48484A"
+                    android:progressTint="#FFFFFFFF"
+                    android:thumbTint="#FFFFFFFF" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

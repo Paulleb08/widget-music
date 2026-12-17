@@ -67,7 +67,8 @@ Le même widget pour l'écran d'accueil Android : la cover d'Apple Music en dire
 2. Ouvre le fichier téléchargé et autorise l'installation (« Autoriser cette source » pour ton navigateur).
 3. Ouvre l'app **Music Widget** → **Autoriser l'accès aux notifications** → active **Music Widget**.
    Si Android refuse (« paramètre restreint ») : Paramètres → Applications → Music Widget → ⋮ en haut à droite → **Autoriser les paramètres restreints**, puis recommence.
-4. Appui long sur l'écran d'accueil → **Widgets** → **Music Widget** → glisse-le où tu veux (taille modifiable).
+4. Dans l'app, touche **Ajouter à l'écran d'accueil** et confirme : le widget se place tout seul (taille modifiable).
+   Rien ne se passe (Xiaomi/HyperOS) ? Infos de l'app → Autres autorisations → active **Raccourcis sur l'écran d'accueil**, ou ajoute-le à la main : appui long sur l'écran d'accueil → Widgets → Music Widget.
 
 Utilisation : touche la cover pour afficher ⏮ ⏯ ⏭ et ⚙ (paramètres : style et curseur de transparence 0–100 %), retouche pour les cacher.
 Sans musique en cours, toucher le widget ouvre Apple Music.

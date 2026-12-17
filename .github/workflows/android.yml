@@ -20,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Build, unit tests, lint
-        run: ./gradlew --no-daemon test lintDebug assembleDebug
+        run: ./gradlew --no-daemon test lintDebug assembleDebug assembleDebugAndroidTest
       - name: Let the runner use KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -43,12 +43,14 @@ jobs:
             adb shell dumpsys notification | grep -q 'local.musicwidget.MediaListener' && echo LISTENER BOUND
             adb exec-out screencap -p > settings.png
             adb logcat -d -b crash | tee crash.txt; test ! -s crash.txt
-            ./gradlew --no-daemon connectedDebugAndroidTest
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w local.musicwidget.test/android.test.InstrumentationTestRunner | tee instrument.txt; grep -q '^OK (' instrument.txt
+            for n in widget-glass widget-color widget-controls; do adb exec-out run-as local.musicwidget cat files/$n.png > $n.png; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-screenshot
-          path: android/settings.png
+          path: android/*.png
       - name: Publish the APK (release android-latest)
         env:
           GH_TOKEN: ${{ github.token }}

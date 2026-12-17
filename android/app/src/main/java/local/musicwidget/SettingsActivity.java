@@ -2,84 +2,64 @@ package local.musicwidget;
 
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.widget.Button;
-import android.widget.LinearLayout;
+import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-// Settings, opened from the app icon, the widget's gear and when the widget is added:
-// notification access, style and Liquid Glass transparency. Every change shows on the widget at once.
+// The app: a live preview of the widget, a button that puts it on the Home Screen, access to Apple Music,
+// style and Liquid Glass transparency. Opened from the app icon, the widget's gear and when a widget is added.
 public class SettingsActivity extends Activity {
-    private Button access;
-
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        setContentView(R.layout.activity_settings);
         SharedPreferences p = MusicWidget.prefs(this);
-        int pad = (int) (24 * getResources().getDisplayMetrics().density);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
+        RadioButton glass = findViewById(R.id.glass), color = findViewById(R.id.color);
+        View transparencyRow = findViewById(R.id.transparency_row);
+        TextView percent = findViewById(R.id.percent);
+        SeekBar transparency = findViewById(R.id.transparency);
 
-        access = new Button(this);
-        access.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        root.addView(access);
-
-        TextView styleTitle = new TextView(this);
-        styleTitle.setText("Style");
-        styleTitle.setPadding(0, pad, 0, 0);
-        root.addView(styleTitle);
-        RadioGroup style = new RadioGroup(this);
-        RadioButton glass = new RadioButton(this), color = new RadioButton(this);
-        glass.setText("Liquid Glass");
-        color.setText("Coloré");
-        style.addView(glass);
-        style.addView(color);
-        (("color".equals(p.getString("style", "glass"))) ? color : glass).setChecked(true);
-        root.addView(style);
-
-        TextView label = new TextView(this);
-        label.setPadding(0, pad, 0, 0);
-        root.addView(label);
-        SeekBar transparency = new SeekBar(this);
-        transparency.setMax(100);
+        ("color".equals(p.getString("style", "glass")) ? color : glass).setChecked(true);
+        transparencyRow.setVisibility(glass.isChecked() ? View.VISIBLE : View.GONE);
         transparency.setProgress(p.getInt("transparency", 50));
-        transparency.setContentDescription("Transparence");
-        label.setText("Transparence " + transparency.getProgress() + " %");
-        transparency.setEnabled(glass.isChecked());
-        root.addView(transparency);
+        percent.setText(transparency.getProgress() + " %");
 
-        style.setOnCheckedChangeListener((group, id) -> {
-            p.edit().putString("style", color.isChecked() ? "color" : "glass").apply();
-            transparency.setEnabled(glass.isChecked());
-            MusicWidget.refresh(this);
+        ((RadioGroup) findViewById(R.id.style)).setOnCheckedChangeListener((group, id) -> {
+            p.edit().putString("style", id == R.id.color ? "color" : "glass").apply();
+            transparencyRow.setVisibility(id == R.id.glass ? View.VISIBLE : View.GONE);
+            changed();
         });
         transparency.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                label.setText("Transparence " + value + " %");
+                percent.setText(value + " %");
                 p.edit().putInt("transparency", value).apply();
-                MusicWidget.refresh(SettingsActivity.this);
+                changed();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
 
-        Button done = new Button(this);
-        done.setText("OK");
-        done.setOnClickListener(v -> finish());
-        root.addView(done);
-        ScrollView page = new ScrollView(this);  // takes the system bars' insets, so root keeps its margins
-        page.setFitsSystemWindows(true);
-        page.addView(root);
-        setContentView(page);
+        findViewById(R.id.access).setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+
+        // The launcher shows its own "add this widget" sheet: no hunting through the widgets menu.
+        AppWidgetManager widgets = getSystemService(AppWidgetManager.class);
+        if (widgets.isRequestPinAppWidgetSupported()) {
+            findViewById(R.id.add).setOnClickListener(v ->
+                    widgets.requestPinAppWidget(new ComponentName(this, MusicWidget.class), null, null));
+        } else {
+            findViewById(R.id.add).setVisibility(View.GONE);
+            findViewById(R.id.hint).setVisibility(View.VISIBLE);
+        }
 
         // Opened to place a new widget: accept it.
         int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
@@ -92,8 +72,17 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();  // back from Android's settings: show whether access is now granted
         boolean granted = MediaListener.granted(this);
-        access.setText(granted ? "Accès aux notifications : autorisé ✓"
-                : "Autoriser l'accès aux notifications (pour lire Apple Music)");
+        ((TextView) findViewById(R.id.status)).setText(granted
+                ? "Connecté à Apple Music" : "Autorise l'accès pour voir la cover en direct");
+        findViewById(R.id.access).setVisibility(granted ? View.GONE : View.VISIBLE);
+        changed();
+    }
+
+    // Redraws the Home Screen widgets and the preview here.
+    private void changed() {
         MusicWidget.refresh(this);
+        FrameLayout preview = findViewById(R.id.preview);
+        preview.removeAllViews();
+        preview.addView(MusicWidget.render(this).apply(this, preview));
     }
 }

@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -102,9 +103,10 @@ public class MusicWidget extends AppWidgetProvider {
         return v;
     }
 
-    // A square with Apple's widget corners; Liquid Glass adds a faint sheen and a lit rim, the controls a dark veil.
+    // A square with Apple's widget corners; Liquid Glass adds a faint sheen and a lit rim, the controls frost the cover.
     static Bitmap frame(Bitmap art, boolean glass, boolean dim) {
         int side = Math.min(art.getWidth(), art.getHeight());
+        if (dim) art = blur(art);
         Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         RectF square = new RectF(0, 0, side, side);
@@ -123,7 +125,7 @@ public class MusicWidget extends AppWidgetProvider {
         canvas.drawRoundRect(square, radius, radius, paint);
         paint.setShader(null);
         if (dim) {
-            paint.setColor(0x40000000);
+            paint.setColor(0x59000000);
             canvas.drawRoundRect(square, radius, radius, paint);
         }
         if (glass) {
@@ -137,11 +139,23 @@ public class MusicWidget extends AppWidgetProvider {
         return out;
     }
 
-    // Nothing playing: a music note, on black for Coloré, on the glass sheen for Liquid Glass.
+    // Halving then doubling with filtering: a smooth blur that a widget, which cannot blur live, can carry.
+    private static Bitmap blur(Bitmap b) {
+        Bitmap s = b;
+        for (int i = 0; i < 4; i++) s = Bitmap.createScaledBitmap(s, Math.max(1, s.getWidth() / 2), Math.max(1, s.getHeight() / 2), true);
+        for (int i = 0; i < 4; i++) s = Bitmap.createScaledBitmap(s, s.getWidth() * 2, s.getHeight() * 2, true);
+        return Bitmap.createScaledBitmap(s, b.getWidth(), b.getHeight(), true);
+    }
+
+    // Nothing playing: a music note, on a dark gradient for Coloré, on the glass sheen for Liquid Glass.
     private static Bitmap placeholder(Context c, boolean glass) {
         Bitmap b = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(b);
-        if (!glass) canvas.drawColor(Color.BLACK);
+        if (!glass) {
+            Paint shade = new Paint();
+            shade.setShader(new LinearGradient(0, 0, 0, 600, 0xFF3A3A3C, 0xFF1C1C1E, Shader.TileMode.CLAMP));
+            canvas.drawPaint(shade);
+        }
         Drawable note = c.getDrawable(R.drawable.ic_note);
         note.setBounds(200, 200, 400, 400);
         note.draw(canvas);
