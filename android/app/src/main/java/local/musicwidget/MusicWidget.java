@@ -118,6 +118,7 @@ public class MusicWidget extends AppWidgetProvider {
         Matrix centre = new Matrix();
         centre.setTranslate((side - art.getWidth()) / 2f, (side - art.getHeight()) / 2f);
         shader.setLocalMatrix(centre);
+        paint.setColor(Color.BLACK);  // opaque: the shader is drawn with the paint's alpha
         paint.setShader(shader);
         canvas.drawRoundRect(square, radius, radius, paint);
         paint.setShader(null);
