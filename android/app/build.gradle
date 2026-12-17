@@ -9,6 +9,7 @@ android {
         targetSdk 36
         versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()  // each CI build installs over the last
         versionName '1.0'
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'  // the platform's own, no AndroidX
     }
     // One fixed key, so a new APK installs over the previous one instead of being refused.
     signingConfigs {
@@ -22,6 +23,8 @@ android {
     buildTypes {
         debug { signingConfig signingConfigs.shared }
     }
+    useLibrary 'android.test.runner'
+    useLibrary 'android.test.base'
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

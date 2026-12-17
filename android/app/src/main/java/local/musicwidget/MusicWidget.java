@@ -8,6 +8,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.PlaybackState;
@@ -67,14 +75,11 @@ public class MusicWidget extends AppWidgetProvider {
         MediaController player = MediaListener.player;
         Bitmap cover = player == null ? null : cover(player.getMetadata());
 
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        v.setInt(android.R.id.background, "setBackgroundResource", glass ? R.drawable.glass : R.drawable.colored);
-        if (cover != null) {
-            v.setImageViewBitmap(R.id.cover, glass ? Glass.apply(cover, transparency) : cover);
-        } else {
-            v.setImageViewResource(R.id.cover, R.drawable.ic_note);
-        }
         boolean controls = player != null && p.getBoolean("controls", false);
+        Bitmap art = cover == null ? placeholder(c, glass) : glass ? Glass.apply(cover, transparency) : cover;
+
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+        v.setImageViewBitmap(R.id.cover, frame(art, glass, controls));
         v.setViewVisibility(R.id.controls, controls ? View.VISIBLE : View.GONE);
         v.setImageViewResource(R.id.playpause, player != null && playing(player) ? R.drawable.ic_pause : R.drawable.ic_play);
 
@@ -97,12 +102,57 @@ public class MusicWidget extends AppWidgetProvider {
         return v;
     }
 
+    // A square with Apple's widget corners; Liquid Glass adds a faint sheen and a lit rim, the controls a dark veil.
+    static Bitmap frame(Bitmap art, boolean glass, boolean dim) {
+        int side = Math.min(art.getWidth(), art.getHeight());
+        Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        RectF square = new RectF(0, 0, side, side);
+        float radius = side * 0.14f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        if (glass) {
+            paint.setColor(0x14FFFFFF);
+            canvas.drawRoundRect(square, radius, radius, paint);
+        }
+        BitmapShader shader = new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix centre = new Matrix();
+        centre.setTranslate((side - art.getWidth()) / 2f, (side - art.getHeight()) / 2f);
+        shader.setLocalMatrix(centre);
+        paint.setShader(shader);
+        canvas.drawRoundRect(square, radius, radius, paint);
+        paint.setShader(null);
+        if (dim) {
+            paint.setColor(0x40000000);
+            canvas.drawRoundRect(square, radius, radius, paint);
+        }
+        if (glass) {
+            float w = side / 150f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(w);
+            paint.setColor(0x66FFFFFF);
+            square.inset(w / 2, w / 2);
+            canvas.drawRoundRect(square, radius, radius, paint);
+        }
+        return out;
+    }
+
+    // Nothing playing: a music note, on black for Coloré, on the glass sheen for Liquid Glass.
+    private static Bitmap placeholder(Context c, boolean glass) {
+        Bitmap b = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(b);
+        if (!glass) canvas.drawColor(Color.BLACK);
+        Drawable note = c.getDrawable(R.drawable.ic_note);
+        note.setBounds(200, 200, 400, 400);
+        note.draw(canvas);
+        return b;
+    }
+
     private static Bitmap cover(MediaMetadata m) {
         if (m == null) return null;
         for (String key : new String[] {MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART,
                 MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
             Bitmap b = m.getBitmap(key);
-            if (b != null) return scaled(b);
+            if (b != null) return scaled(b.copy(Bitmap.Config.ARGB_8888, false));
         }
         return null;
     }

@@ -1,31 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- @android:id/background gets the system's rounded widget corners. -->
+<!-- The cover is a square image with its own rounded corners (MusicWidget.frame), centred by fitCenter:
+     the widget stays a true square whatever shape of cell the launcher gives it. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/glass"
-    android:clipToOutline="true">
+    android:layout_height="match_parent">
 
     <ImageView
         android:id="@+id/cover"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:src="@drawable/ic_note"
+        android:scaleType="fitCenter"
         android:contentDescription="@string/app_name" />
 
-    <FrameLayout
+    <LinearLayout
         android:id="@+id/controls"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="#40000000"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:orientation="vertical"
         android:visibility="gone">
-
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
             android:gravity="center"
             android:orientation="horizontal">
             <ImageButton android:id="@+id/prev" android:layout_width="44dp" android:layout_height="44dp"
@@ -36,9 +34,7 @@
             <ImageButton android:id="@+id/next" android:layout_width="44dp" android:layout_height="44dp"
                 android:background="@null" android:src="@drawable/ic_next" android:contentDescription="Suivant" />
         </LinearLayout>
-
-        <ImageButton android:id="@+id/settings" android:layout_width="40dp" android:layout_height="40dp"
-            android:layout_gravity="top|end"
+        <ImageButton android:id="@+id/settings" android:layout_width="36dp" android:layout_height="36dp"
             android:background="@null" android:src="@drawable/ic_gear" android:contentDescription="Paramètres" />
-    </FrameLayout>
+    </LinearLayout>
 </FrameLayout>
