@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One invisible card. The minimum size makes it take all the room it gets, without a picture. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/swipe_card"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
     <ImageView
-        android:id="@+id/swipe_card"
+        android:id="@+id/swipe_picture"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:minWidth="2000dp"
-        android:minHeight="2000dp"
+        android:minWidth="4000dp"
+        android:minHeight="4000dp"
         android:contentDescription="Lecture ou pause" />
 </FrameLayout>

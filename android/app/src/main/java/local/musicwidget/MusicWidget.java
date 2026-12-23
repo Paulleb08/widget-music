@@ -104,7 +104,7 @@ public class MusicWidget extends AppWidgetProvider {
         Bitmap cover = player == null ? null : cover(player.getMetadata());
         RemoteViews v = "nothing".equals(style(c)) ? nothing(c, side, player, cover) : coverOnly(c, id, side, player, cover);
         size(v, R.id.card, side);
-        clicks(c, v, id, player);
+        clicks(c, v, id, side, player);
         return v;
     }
 
@@ -186,7 +186,7 @@ public class MusicWidget extends AppWidgetProvider {
         return Bitmap.createBitmap(Glass.render(cover, wall, side, transparency), side, side, Bitmap.Config.ARGB_8888);
     }
 
-    private static void clicks(Context c, RemoteViews v, int id, MediaController player) {
+    private static void clicks(Context c, RemoteViews v, int id, int side, MediaController player) {
         v.setViewVisibility(R.id.swipe, View.GONE);
         // With nothing to control, a tap opens Apple Music (or the settings, until access is granted).
         PendingIntent tap;
@@ -196,7 +196,7 @@ public class MusicWidget extends AppWidgetProvider {
             tap = PendingIntent.getBroadcast(c, id, new Intent(c, MusicWidget.class).setAction(PLAYPAUSE)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
                     PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            if (id != 0) Swipe.attach(c, v, id, tap);
+            if (id != 0) Swipe.attach(c, v, id, side, tap);
         } else {
             Intent open = MediaListener.granted(c) ? c.getPackageManager().getLaunchIntentForPackage(APPLE_MUSIC) : null;
             tap = open != null ? activity(c, open, 2) : activity(c, new Intent(c, SettingsActivity.class), 1);

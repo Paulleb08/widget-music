@@ -35,7 +35,7 @@ public class SquareTest extends InstrumentationTestCase {
     }
 
     public void testWidgetPlaceFromItsTurnedCard() {
-        assertEquals(new Rect(100, 200, 500, 600), Swipe.widget(new Rect(500, 150, 860, 510)));
+        assertEquals(new Rect(100, 200, 500, 600), Swipe.widget(new Rect(500, 150, 1400, 1050)));
     }
 
     @Override

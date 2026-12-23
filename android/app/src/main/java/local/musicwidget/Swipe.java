@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.io.FileNotFoundException;
@@ -24,29 +25,34 @@ import java.util.List;
 // the current one: turning loads c+4 (next) or c-2 (previous), and each card has a picture to fetch from here.
 public class Swipe extends ContentProvider {
     private static final int CARDS = 20, FIRST = 10;
+    // The StackView is this many times the widget, shrunk by layout/swipe.xml to cover it: a finger then moves twice
+    // as far for it as for the launcher, and it claims the swipe before the launcher turns the page.
+    private static final float LARGER = 2.5f;
 
-    // Puts fresh cards on the widget, back on the first one. tap: what a tap on the widget does.
-    static void attach(Context c, RemoteViews v, int id, PendingIntent tap) {
+    // Puts fresh cards on the widget, back on the first one. side: in dp. tap: what a tap on the widget does.
+    static void attach(Context c, RemoteViews v, int id, int side, PendingIntent tap) {
         SharedPreferences p = MusicWidget.prefs(c);
         int stack = p.getInt("stack" + id, 0) + 1;
         p.edit().putInt("stack" + id, stack).putInt("card" + id, FIRST).apply();
         RemoteViews.RemoteCollectionItems.Builder cards = new RemoteViews.RemoteCollectionItems.Builder();
         for (int i = 0; i < CARDS; i++) {
             RemoteViews card = new RemoteViews(c.getPackageName(), R.layout.swipe_card);
-            card.setImageViewUri(R.id.swipe_card, Uri.parse("content://local.musicwidget.swipe/" + id + "/" + stack + "/" + i));
+            card.setImageViewUri(R.id.swipe_picture, Uri.parse("content://local.musicwidget.swipe/" + id + "/" + stack + "/" + i));
             card.setOnClickFillInIntent(R.id.swipe_card, new Intent().putExtra("card", true));
             cards.addItem(i, card);
         }
         v.setViewVisibility(R.id.swipe, View.VISIBLE);
+        v.setViewLayoutWidth(R.id.swipe, side * LARGER, TypedValue.COMPLEX_UNIT_DIP);
+        v.setViewLayoutHeight(R.id.swipe, side * LARGER, TypedValue.COMPLEX_UNIT_DIP);
         v.setRemoteAdapter(R.id.swipe, cards.build());
         v.setDisplayedChild(R.id.swipe, FIRST);
         v.setPendingIntentTemplate(R.id.swipe, tap);
     }
 
     // Where the widget is on the screen, from the place of its tapped card: 9/10 of the StackView in size, turned
-    // and enlarged with it (layout/swipe.xml).
+    // and shrunk with it, a width being given as it was before.
     static Rect widget(Rect card) {
-        int side = Math.round(card.width() / 0.9f);
+        int side = Math.round(card.width() / 0.9f / LARGER);
         int left = card.left - side, top = card.top + side / 8;
         return new Rect(left, top, left + side, top + side);
     }

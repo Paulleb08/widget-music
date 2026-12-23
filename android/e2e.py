@@ -107,6 +107,10 @@ for text in ("Track 2", "Artist"):
     if not find(f'text="{text}"'): fail(text + " is not written on the widget")
 swipe(.7); track(1, "swipe right")
 swipe(-.1); track(1, "tiny swipe")
+swipe(-.7, 60); track(2, "fast swipe"); swipe(.7, 400); track(1, "slow swipe back")
+b = find(id("card")); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", lambda: player()[0] in PAUSED, 8)
+tap(b); wait("a tap did not play again", lambda: player()[0] in PLAYING, 8)
 swipe(-.7); time.sleep(.3); swipe(-.7); track(3, "two quick swipes")
 if player()[0] not in PLAYING: fail("a swipe also paused")
 swipe(.7); track(2, "back"); a = bar(); time.sleep(8); z = bar()
