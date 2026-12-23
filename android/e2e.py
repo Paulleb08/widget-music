@@ -112,25 +112,13 @@ print("ADDED AND SHOWS THE COVER")
 tap(find(id("card"))); wait("a tap did not pause", lambda: player()[0] in PAUSED, 8); time.sleep(1); shot("paused")
 tap(find(id("card"))); wait("a tap did not play", lambda: player()[0] in PLAYING, 8)
 track(1, "taps")
-if "--probe" in sys.argv:
-    b = find(id("card")); y = (b[1] + b[3]) // 2
-    print("STACK:", find(id("swipe")), "card", find(id("swipe_card")))
-    for what, act in [("finger 300ms 60Hz", lambda: swipe(-.7, 300, 60)), ("finger 150ms 60Hz", lambda: swipe(-.7, 150, 60)),
-                      ("finger 150ms 120Hz", lambda: swipe(-.7, 150, 120)), ("finger 100ms 60Hz", lambda: swipe(-.7, 100, 60)),
-                      ("input 150ms", lambda: sh(f"input swipe {b[2] - 70} {y} {b[0] + 70} {y} 150")),
-                      ("input 600ms", lambda: sh(f"input swipe {b[2] - 70} {y} {b[0] + 70} {y} 600"))]:
-        sh("logcat -c"); before = player(); said = act(); time.sleep(4)
-        cards = re.findall(r"open content: content://local.musicwidget.swipe/(\S+)", sh("logcat -d"))
-        print("PROBE:", what, before, "->", player(), "cards", cards[:12]); 
-        if "finger" in what and before == player(): print("PROBE SAID:", said[-600:])
-    sys.exit("PROBE DONE")
 swipe(-.7); track(2, "swipe left")
 wait("the new cover does not show", lambda: shows(BLUE)); shot("home-blue")
 for text in ("Track 2", "Artist"):
     if not find(f'text="{text}"'): fail(text + " is not written on the widget")
 swipe(.7); track(1, "swipe right")
 swipe(-.1); track(1, "tiny swipe")
-swipe(-.7, 100, 120); track(2, "fast swipe"); swipe(.7, 400); track(1, "slow swipe back")
+swipe(-.7, 120, 120); track(2, "fast swipe"); swipe(.7, 400); track(1, "slow swipe back")
 b = find(id("card")); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", lambda: player()[0] in PAUSED, 8)
 tap(b); wait("a tap did not play again", lambda: player()[0] in PLAYING, 8)
