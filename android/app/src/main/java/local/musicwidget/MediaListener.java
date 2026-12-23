@@ -7,6 +7,8 @@ import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.notification.NotificationListenerService;
 import java.util.List;
 
@@ -23,10 +25,19 @@ public class MediaListener extends NotificationListenerService
         // Also called for every position update: only play and pause change the widget.
         @Override public void onPlaybackStateChanged(PlaybackState state) {
             if (MusicWidget.playing(followed) == playing) return;
-            playing = !playing;
-            MusicWidget.refresh(MediaListener.this);
+            follow(followed);
         }
         @Override public void onSessionDestroyed() { follow(null); }
+    };
+
+    // While the music plays, the Nothing style's progress bar moves every 3 seconds.
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!playing) return;
+            MusicWidget.progress(MediaListener.this, followed);
+            clock.postDelayed(this, 3000);
+        }
     };
 
     static boolean granted(Context c) {
@@ -77,5 +88,7 @@ public class MediaListener extends NotificationListenerService
         playing = MusicWidget.playing(next);
         if (next != null) next.registerCallback(callback);
         MusicWidget.refresh(this);
+        clock.removeCallbacks(tick);
+        clock.postDelayed(tick, 3000);
     }
 }

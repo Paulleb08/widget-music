@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Nothing style: a square card with a small cover, a large play button, the track and its progress.
+     Sizes are for a 160 dp card, as in the widget picker; MusicWidget.nothing scales them to the widget. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:id="@+id/card"
+        android:layout_width="160dp"
+        android:layout_height="160dp"
+        android:layout_gravity="center"
+        android:background="@drawable/nothing_card"
+        android:contentDescription="@string/app_name">
+
+        <ImageView
+            android:id="@+id/cover"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_preview"
+            android:contentDescription="Pochette" />
+
+        <ImageButton
+            android:id="@+id/playpause"
+            android:layout_width="51dp"
+            android:layout_height="51dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="5dp"
+            android:layout_marginEnd="6dp"
+            android:background="@null"
+            android:padding="0dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/nothing_play"
+            android:tint="@color/ink"
+            android:contentDescription="Lecture ou pause" />
+
+        <LinearLayout
+            android:id="@+id/info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="15dp"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/app_name"
+                android:textColor="@color/ink"
+                android:textSize="13dp" />
+            <TextView
+                android:id="@+id/artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="Apple Music"
+                android:textColor="@color/ink_soft"
+                android:textSize="11dp" />
+            <ProgressBar
+                android:id="@+id/progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_marginTop="10dp"
+                android:max="1000"
+                android:progress="250"
+                android:progressDrawable="@drawable/nothing_progress" />
+        </LinearLayout>
+
+        <!-- Takes the track's place after a tap on the card. -->
+        <LinearLayout
+            android:id="@+id/controls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_marginBottom="10dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <ImageButton android:id="@+id/prev" android:layout_width="46dp" android:layout_height="46dp"
+                android:background="@null" android:scaleType="fitCenter" android:padding="6dp" android:src="@drawable/ic_prev" android:tint="@color/ink" android:contentDescription="Précédent" />
+            <ImageButton android:id="@+id/next" android:layout_width="46dp" android:layout_height="46dp"
+                android:background="@null" android:scaleType="fitCenter" android:padding="6dp" android:src="@drawable/ic_next" android:tint="@color/ink" android:contentDescription="Suivant" />
+            <ImageButton android:id="@+id/settings" android:layout_width="46dp" android:layout_height="46dp"
+                android:background="@null" android:scaleType="fitCenter" android:padding="10dp" android:src="@drawable/ic_gear" android:tint="@color/ink_soft" android:contentDescription="Paramètres" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/note"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_gravity="center"
+            android:src="@drawable/nothing_note"
+            android:tint="@color/ink"
+            android:visibility="gone"
+            android:contentDescription="Aucune lecture" />
+    </FrameLayout>
+</FrameLayout>

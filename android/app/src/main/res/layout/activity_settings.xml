@@ -98,6 +98,17 @@
                 android:orientation="horizontal"
                 android:padding="4dp">
                 <RadioButton
+                    android:id="@+id/nothing"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/segment"
+                    android:button="@null"
+                    android:gravity="center"
+                    android:text="Nothing"
+                    android:textColor="@color/segment_text"
+                    android:textSize="14sp" />
+                <RadioButton
                     android:id="@+id/glass"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
@@ -107,7 +118,7 @@
                     android:gravity="center"
                     android:text="Liquid Glass"
                     android:textColor="@color/segment_text"
-                    android:textSize="15sp" />
+                    android:textSize="14sp" />
                 <RadioButton
                     android:id="@+id/color"
                     android:layout_width="0dp"
@@ -118,7 +129,7 @@
                     android:gravity="center"
                     android:text="Coloré"
                     android:textColor="@color/segment_text"
-                    android:textSize="15sp" />
+                    android:textSize="14sp" />
             </RadioGroup>
 
             <LinearLayout

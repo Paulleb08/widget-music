@@ -23,18 +23,20 @@ public class SettingsActivity extends Activity {
         setContentView(R.layout.activity_settings);
         SharedPreferences p = MusicWidget.prefs(this);
 
-        RadioButton glass = findViewById(R.id.glass), color = findViewById(R.id.color);
+        RadioButton glass = findViewById(R.id.glass);
         View transparencyRow = findViewById(R.id.transparency_row);
         TextView percent = findViewById(R.id.percent);
         SeekBar transparency = findViewById(R.id.transparency);
 
-        ("color".equals(p.getString("style", "glass")) ? color : glass).setChecked(true);
+        String style = MusicWidget.style(this);
+        ((RadioGroup) findViewById(R.id.style)).check(
+                style.equals("color") ? R.id.color : style.equals("glass") ? R.id.glass : R.id.nothing);
         transparencyRow.setVisibility(glass.isChecked() ? View.VISIBLE : View.GONE);
         transparency.setProgress(p.getInt("transparency", 50));
         percent.setText(transparency.getProgress() + " %");
 
         ((RadioGroup) findViewById(R.id.style)).setOnCheckedChangeListener((group, id) -> {
-            p.edit().putString("style", id == R.id.color ? "color" : "glass").apply();
+            p.edit().putString("look", id == R.id.color ? "color" : id == R.id.glass ? "glass" : "nothing").apply();
             transparencyRow.setVisibility(id == R.id.glass ? View.VISIBLE : View.GONE);
             changed();
         });

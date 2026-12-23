@@ -21,7 +21,7 @@ public class SquareTest extends InstrumentationTestCase {
         wide.eraseColor(Color.RED);
         for (boolean glass : new boolean[] {false, true}) {
             for (boolean dim : new boolean[] {false, true}) {
-                Bitmap out = MusicWidget.frame(wide, glass, dim);
+                Bitmap out = MusicWidget.frame(wide, glass, dim, 0.14f);
                 assertEquals(400, out.getWidth());
                 assertEquals(400, out.getHeight());
                 assertEquals(0, Color.alpha(out.getPixel(0, 0)));        // rounded corner
@@ -38,15 +38,26 @@ public class SquareTest extends InstrumentationTestCase {
     public void testControlsScaleWithTheWidget() {
         Context c = getInstrumentation().getTargetContext();
         float dp = c.getResources().getDisplayMetrics().density;
-        for (int side : new int[] {80, 170, 350}) {
+        for (String look : new String[] {"nothing", "color"}) for (int side : new int[] {80, 170, 350}) {
+            look(c, look);
             View w = MusicWidget.render(c, side).apply(c, new FrameLayout(c));
             View controls = w.findViewById(R.id.controls);
             controls.setVisibility(View.VISIBLE);
             controls.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
             float share = controls.getMeasuredWidth() / (side * dp);
-            assertTrue(side + " dp: " + share, share > 0.8 && share < 0.95);
+            assertTrue(look + " " + side + " dp: " + share, share > 0.8 && share < 0.95);
             assertTrue(controls.getMeasuredHeight() < side * dp);
         }
+    }
+
+    private static void look(Context c, String look) {
+        MusicWidget.prefs(c).edit().putString("look", look).commit();
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        MusicWidget.prefs(getInstrumentation().getTargetContext()).edit().remove("look").commit();
+        super.tearDown();
     }
 
     // Pictures of the widget over a wallpaper, pulled by CI to be looked at.
@@ -63,11 +74,12 @@ public class SquareTest extends InstrumentationTestCase {
         paint.setColor(0xFF101030);
         k.drawCircle(220, 430, 150, paint);
 
-        snapshot(c, "widget-glass", 170, MusicWidget.frame(Glass.apply(cover, 0.5), true, false), false);
-        snapshot(c, "widget-color", 170, MusicWidget.frame(cover, false, false), false);
-        snapshot(c, "widget-controls", 170, MusicWidget.frame(cover, false, true), true);
-        snapshot(c, "widget-controls-small", 90, MusicWidget.frame(cover, false, true), true);
-        snapshot(c, "widget-controls-large", 350, MusicWidget.frame(cover, false, true), true);
+        look(c, "color");  // the cover-only layout; e2e.py shows the Nothing style on the Home Screen
+        snapshot(c, "widget-glass", 170, MusicWidget.frame(Glass.apply(cover, 0.5), true, false, 0.14f), false);
+        snapshot(c, "widget-color", 170, MusicWidget.frame(cover, false, false, 0.14f), false);
+        snapshot(c, "widget-controls", 170, MusicWidget.frame(cover, false, true, 0.14f), true);
+        snapshot(c, "widget-controls-small", 90, MusicWidget.frame(cover, false, true, 0.14f), true);
+        snapshot(c, "widget-controls-large", 350, MusicWidget.frame(cover, false, true, 0.14f), true);
     }
 
     private static void snapshot(Context c, String name, int side, Bitmap art, boolean controls) throws IOException {

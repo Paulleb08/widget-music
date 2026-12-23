@@ -67,13 +67,19 @@ def home_widget():
         w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
         sh(f"input swipe {int(w * .85)} {h // 2} {int(w * .1)} {h // 2} 200"); time.sleep(1)
 
+def bar():
+    """How much of the progress bar is filled, on the light card."""
+    b = find(id("progress")); y = (b[1] + b[3]) // 2
+    im = Image.open(__import__("io").BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("L")
+    return sum(im.getpixel((x, y)) < 70 for x in range(b[0], b[2])) / (b[2] - b[0])
+
 def controls_inside():
-    c = find(id("cover")); side = min(c[2] - c[0], c[3] - c[1])
+    c = find(id("card")) or find(id("cover")); side = min(c[2] - c[0], c[3] - c[1])
     cx, cy = (c[0] + c[2]) / 2, (c[1] + c[3]) / 2
     bs = [wait(n + " missing", lambda: find(id(n))) for n in ("prev", "playpause", "next", "settings")]
     for b in bs:
         if max(abs(b[0] - cx), abs(b[2] - cx), abs(b[1] - cy), abs(b[3] - cy)) > side / 2 + 2: fail(f"button outside the square: {b} in {c}")
-    share = (bs[2][2] - bs[0][0]) / side
+    share = (max(b[2] for b in bs) - min(b[0] for b in bs)) / side
     print(f"CONTROLS: {share:.2f} of a {side}px square, widget {c}")
     if share < .75: fail("buttons too small for the widget")
 
@@ -82,7 +88,7 @@ sh("wm size 1080x2400; wm density 420"); time.sleep(5)
 sh("am start-foreground-service -n com.apple.android.music/local.fakemusic.FakeMusic"); time.sleep(2)
 print("PLAYER:", player())
 sh("am start -W -n local.musicwidget/.SettingsActivity")
-tap(wait("no Coloré switch", lambda: find('text="Coloré"'))); time.sleep(1)
+wait("no Nothing switch", lambda: find('text="Nothing"')); time.sleep(1)
 shot("app")
 tap(wait("no add button", lambda: find('text="Ajouter')))
 b = wait("the launcher did not offer to add the widget", lambda: find(r'(?i)text="Add (to home screen|automatically|widget)?"|text="Add"'))
@@ -95,8 +101,13 @@ tap(find(id("cover"))); controls_inside(); shot("controls")
 tap(find(id("playpause"))); wait("pause did nothing", lambda: player()[0] in PAUSED, 8)
 tap(find(id("playpause"))); wait("play did nothing", lambda: player()[0] in PLAYING, 8)
 tap(find(id("next"))); wait("next did nothing", lambda: player()[1] == "Track 2", 8)
-c = find(id("cover")); sh(f"input tap {(c[0] + c[2]) // 2} {(c[1] + c[3]) // 2 - int(min(c[2] - c[0], c[3] - c[1]) * .42)}")
+tap(find(id("cover")))
 wait("the new cover does not show", lambda: shows(BLUE)); shot("home-blue")
+for text in ("Track 2", "Artist"):
+    if not find(f'text="{text}"'): fail(text + " is not written on the widget")
+a = bar(); time.sleep(8); z = bar()
+print(f"PROGRESS: {a:.2f} then {z:.2f}")
+if not .3 < a < z - .05: fail("the progress bar does not follow the track")
 print("BUTTONS WORK")
 
 # The phone kills the app in the background: the buttons and the cover must still follow.
@@ -107,7 +118,7 @@ for _ in range(3):
 t = time.time(); tap(find(id("next")))
 wait("after being killed, next did nothing", lambda: player()[1] == "Track 3", 8)
 print(f"KILLED, NEXT WORKED IN {time.time() - t:.1f}s")
-c = find(id("cover")); sh(f"input tap {(c[0] + c[2]) // 2} {(c[1] + c[3]) // 2 - int(min(c[2] - c[0], c[3] - c[1]) * .42)}")
+tap(find(id("cover")))
 wait("after being killed, the cover does not follow", lambda: shows(GREEN)); shot("after-kill")
 
 # Another resolution, then a larger display size.
@@ -117,9 +128,21 @@ for size, density, name in (("720x1600", 280, "resolution"), ("1080x2400", 500, 
     wait(f"{name}: wrong cover", lambda: shows(GREEN))
     tap(find(id("cover"))); wait("controls did not open", lambda: find(id("next")))
     controls_inside(); shot(name)
-    c = find(id("cover")); sh(f"input tap {(c[0] + c[2]) // 2} {(c[1] + c[3]) // 2 - int(min(c[2] - c[0], c[3] - c[1]) * .42)}"); time.sleep(1)
+    tap(find(id("cover"))); time.sleep(1)
+
+# Dark mode, then the gear and the cover-only style.
+sh("cmd uimode night yes"); time.sleep(4)
+wait("dark mode: widget lost", home_widget, 40); wait("dark mode: wrong cover", lambda: shows(GREEN)); shot("dark")
+sh("cmd uimode night no"); time.sleep(4); wait("light mode: widget lost", home_widget, 40)
+tap(find(id("cover"))); tap(wait("no gear", lambda: find(id("settings"))))
+tap(wait("no Coloré switch", lambda: find('text="Coloré"'))); time.sleep(1)
+wait("Coloré: widget lost", home_widget, 40)
+controls_inside(); shot("color")
+sh("am start -W -n local.musicwidget/.SettingsActivity")
+tap(wait("no Nothing switch", lambda: find('text="Nothing"'))); time.sleep(1); home_widget()
 
 # Apple Music closed: the note, no dead buttons.
 sh("am force-stop com.apple.android.music"); time.sleep(3); shot("music-closed")
 if find(id("next")): fail("buttons still shown with Apple Music closed")
+if not find(id("note")): fail("no note with Apple Music closed")
 print("E2E PASSED")

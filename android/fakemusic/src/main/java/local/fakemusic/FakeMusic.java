@@ -40,12 +40,14 @@ public class FakeMusic extends Service {
         cover.eraseColor(COVERS[n]);
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Track " + (n + 1))
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Artist")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 60000)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover).build());
         state(PlaybackState.STATE_PLAYING);
     }
 
     private void state(int s) {
-        session.setPlaybackState(new PlaybackState.Builder().setState(s, 0, 1)
+        session.setPlaybackState(new PlaybackState.Builder().setState(s, 20000, 1)
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS).build());
     }

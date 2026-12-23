@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="card">#E61B1B1D</color>
+    <color name="ink">#FFF5F5F5</color>
+    <color name="ink_soft">#A6FFFFFF</color>
+    <color name="track">#40FFFFFF</color>
+</resources>
