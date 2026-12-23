@@ -76,7 +76,7 @@ def bar():
 
 def finger(x, y, dx, ms, hz):
     """A finger that speeds up then slows down, seen hz times a second, as a phone's screen reports it."""
-    n = max(2, round(ms * hz / 1000)); out = ["type= raw events", "count= 1", "speed= 1.0", "start data >>"]
+    n = max(2, round(ms * hz / 1000)); out = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", "UserWait(1500)"]  # monkey itself starting would slow the launcher down
     def at(i, action):
         s = i / n; out.append(f"DispatchPointer(1000,{1000 + int(1000 * i / hz)},{action},{x + dx * s * s * (3 - 2 * s):.1f},{y},1,1,0,1,1,0,0)")
     at(0, 0)
@@ -129,13 +129,20 @@ for text in ("Track 2", "Artist"):
 skip(.7, 1, "swipe right")
 swipe(-.1); track(1, "tiny swipe")
 skip(-.7, 2, "slow swipe", 400); skip(.7, 1, "swipe back")
-for ms in (300, 200, 150, 100):  # a flick covering the launcher's 8 dp at once turns its page: measured, not required
+def steady(share, ms):
+    """The same at a steady speed, as a finger already moving when it lands: harsher."""
+    b = find(id("card")); y = (b[1] + b[3]) // 2; d = int((b[2] - b[0]) * share / 2); x = (b[0] + b[2]) // 2
+    sh(f"input swipe {x - d} {y} {x + d} {y} {ms}")
+slow = []  # fails at the end, so that the rest is tested too
+sh("dumpsys gfxinfo com.google.android.apps.nexuslauncher reset")
+for how, ms in ((swipe, 300), (swipe, 200), (swipe, 100), (steady, 400), (steady, 250), (steady, 150)):
     before, done = player()[1], 0
     for _ in range(6):
-        swipe(-.7, ms); time.sleep(2.5)
+        how(-.7, ms); time.sleep(2.5)
         done += player()[1] != before; before = player()[1]
-    print(f"SWIPES OF {ms} ms: {done} of 6")
-    if ms >= 200 and done < 5: fail(f"only {done} of 6 swipes of {ms} ms worked")
+    print(f"SWIPES {how.__name__} {ms} ms: {done} of 6")
+    if how is swipe and ms >= 200 and done < 5: slow.append(f"only {done} of 6 swipes of {ms} ms worked")
+print("LAUNCHER FRAMES:", " / ".join(re.findall(r"(?:Total frames|Janky frames|\d+th percentile|\d+th gpu percentile): [^\n]+", sh("dumpsys gfxinfo com.google.android.apps.nexuslauncher"))[:8]))
 while player()[1] != "Track 1": swipe(-.7, 200); time.sleep(3)
 b = find(id("card")); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", lambda: player()[0] in PAUSED, 8)
@@ -196,5 +203,6 @@ style("Nothing")
 sh("am force-stop com.apple.android.music"); time.sleep(3); shot("music-closed")
 if not find(id("note")): fail("no note with Apple Music closed")
 print("SWIPES LOST:", lost)
+if slow: fail("; ".join(slow))
 if lost > 2: fail(f"{lost} swipes lost")
 print("E2E PASSED")
