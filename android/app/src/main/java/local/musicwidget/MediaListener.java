@@ -43,7 +43,9 @@ public class MediaListener extends NotificationListenerService
     };
 
     private final WallpaperManager.OnColorsChangedListener wallpaper = (colors, which) -> {
-        if ("glass".equals(MusicWidget.style(this))) MusicWidget.refresh(this);
+        if (!"glass".equals(MusicWidget.style(this))) return;
+        MusicWidget.refresh(this);
+        clock.postDelayed(() -> MusicWidget.refresh(this), 4000);  // Android may still be saving the new one
     };
 
     static boolean granted(Context c) {

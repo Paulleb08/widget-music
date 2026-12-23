@@ -36,6 +36,7 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
+          cores: 4
           profile: pixel_6  # a phone's real screen: Android caps a widget's images by screen size
           disable-animations: true
           working-directory: android

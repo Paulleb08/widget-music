@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Environment;
+import android.util.Log;
 import android.view.Display;
 
 // The wallpaper behind the widget, for Liquid Glass. Android gives it only to an app with access to all files.
@@ -46,7 +47,11 @@ final class Wallpaper {
     // false: no access, or a live wallpaper.
     private static boolean load(Context c) {
         WallpaperManager manager = c.getSystemService(WallpaperManager.class);
-        if (!readable(c) || manager.getWallpaperInfo() != null) return false;
+        if (!readable(c)) return false;
+        if (manager.getWallpaperInfo() != null) {
+            Log.i("MusicWidget", "live wallpaper");
+            return false;
+        }
         Point screen = screen(c);
         int id = manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
         if (image != null && id == imageId && screen.equals(imageScreen)) return true;
@@ -54,6 +59,7 @@ final class Wallpaper {
         try {
             d = manager.getDrawable();
         } catch (SecurityException e) {
+            Log.w("MusicWidget", "no wallpaper", e);
             return false;
         }
         if (d == null) return false;

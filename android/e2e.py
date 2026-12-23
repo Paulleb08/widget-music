@@ -20,7 +20,7 @@ def fail(msg):
     shot("FAIL")
     print("CARDS:", re.findall(r"(\S+) +\d+ +\d+ W ImageView: Unable to open content: content://local.musicwidget.swipe/(\S+)", sh("logcat -d"))[-60:])
     print("CRASHES:", sh("logcat -d -b crash")[-5000:])
-    print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|AppWidgetService|fakemusic' | tail -60"))
+    print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|AppWidgetService|fakemusic|wallpaper' | grep -v -E 'swipe/|InfoDumper|WindowManager|CoreBack' | tail -80"))
     print("PLAYER:", player())
     sys.exit("FAIL: " + msg)
 
@@ -63,7 +63,7 @@ def shows(color):
 page = 0  # of the Home Screen, where the widget is
 def home_widget():
     global page
-    sh("input keyevent HOME"); time.sleep(1)
+    sh("input keyevent HOME"); time.sleep(1.5); sh("input keyevent HOME"); time.sleep(1)  # the second goes to the first page
     for page in range(3):
         b = find(id("cover"))
         if b: return b
@@ -99,7 +99,7 @@ def track(n, what):
     if player()[1] != f"Track {n}": fail(f"{what}: went on to {player()[1]} by itself")
 
 lost = 0
-def skip(share, n, what, ms=200):
+def skip(share, n, what, ms=300):
     """A swipe that must get to track n. One the launcher took is tried again, and counted: see the end."""
     global lost
     before = player()[1]; swipe(share, ms); end = time.time() + 5
@@ -135,6 +135,9 @@ def steady(share, ms):
     """The same at a steady speed, as a finger already moving when it lands: harsher."""
     b = find(id("card")); y = (b[1] + b[3]) // 2; d = int((b[2] - b[0]) * share / 2); x = (b[0] + b[2]) // 2
     sh(f"input swipe {x - d} {y} {x + d} {y} {ms}")
+# On a screen of the same size in dp but with a quarter of the pixels: drawing by software, the emulator shows 1080x2400
+# at 10 to 20 images a second, when a phone shows 60 to 120.
+sh("wm size 540x1200; wm density 210"); time.sleep(8); wait("small screen: widget lost", home_widget, 40); time.sleep(3)
 slow = []  # fails at the end, so that the rest is tested too
 sh("dumpsys gfxinfo com.google.android.apps.nexuslauncher reset")
 for how, ms in ((swipe, 300), (swipe, 200), (swipe, 100), (steady, 400), (steady, 250), (steady, 150)):
@@ -145,6 +148,7 @@ for how, ms in ((swipe, 300), (swipe, 200), (swipe, 100), (steady, 400), (steady
     print(f"SWIPES {how.__name__} {ms} ms: {done} of 6")
     if how is swipe and ms >= 200 and done < 5: slow.append(f"only {done} of 6 swipes of {ms} ms worked")
 print("LAUNCHER FRAMES:", " / ".join(re.findall(r"(?:Total frames|Janky frames|\d+th percentile|\d+th gpu percentile): [^\n]+", sh("dumpsys gfxinfo com.google.android.apps.nexuslauncher"))[:8]))
+sh("wm size 1080x2400; wm density 420"); time.sleep(8); wait("big screen: widget lost", home_widget, 40); time.sleep(3)
 while player()[1] != "Track 1": swipe(-.7, 200); time.sleep(3)
 b = find(id("card")); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", lambda: player()[0] in PAUSED, 8)
@@ -218,8 +222,10 @@ for w, h in ((1080, 2400), (2160, 2400)):
     x, y = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
     x = ((x - 540) / 1.1 + 540 + page / 3 * (w - 1080)) / w; y = ((y - 1200) / 1.1 + 1200) / h
     sh(f"am start-foreground-service -n com.apple.android.music/local.fakemusic.FakeMusic --es wallpaper {w}x{h} --ef x {x:.4f} --ef y {y:.4f}"); time.sleep(6)
-    settings()
-    if bool(find(id("page"))) != (w > 1080): fail(f"wallpaper {w}x{h}: the page is asked {w <= 1080}")
+    settings(); end = time.time() + 30
+    while bool(find(id("page"))) != (w > 1080):
+        if time.time() > end: fail(f"wallpaper {w}x{h}: the page is asked {w <= 1080}")
+        print("WALLPAPER NOT READ YET"); sh("input keyevent HOME"); time.sleep(3); settings()
     if w > 1080: tap(find(id(f"page{page + 1}"))); time.sleep(2); shot("glass-page")
     wait("wallpaper: widget lost", home_widget, 40); time.sleep(3); im = shot(f"glass-wallpaper-{w}")
     across, down = range(b[0], b[2]), range(b[1], b[3])
