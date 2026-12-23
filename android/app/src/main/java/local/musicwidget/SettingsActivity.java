@@ -1,5 +1,6 @@
 package local.musicwidget;
 
+import android.Manifest;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
@@ -7,6 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -54,8 +56,17 @@ public class SettingsActivity extends Activity {
         findViewById(R.id.access).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
-        findViewById(R.id.wallpaper).setOnClickListener(v -> startActivity(new Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))));
+        findViewById(R.id.wallpaper).setOnClickListener(v -> {
+            if (Environment.isExternalStorageManager()) requestPermissions(new String[] {Manifest.permission.READ_MEDIA_IMAGES}, 1);
+            else open(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+        });
+
+        RadioGroup page = findViewById(R.id.page);
+        ((RadioButton) page.getChildAt(p.getInt("page", 0))).setChecked(true);
+        page.setOnCheckedChangeListener((group, id) -> {
+            p.edit().putInt("page", group.indexOfChild(findViewById(id))).apply();
+            changed();
+        });
 
         // The launcher shows its own "add this widget" sheet: no hunting through the widgets menu.
         AppWidgetManager widgets = getSystemService(AppWidgetManager.class);
@@ -74,6 +85,18 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private void open(String settings) {
+        startActivity(new Intent(settings, Uri.parse("package:" + getPackageName())));
+    }
+
+    // Refused for good, Android no longer asks: its own settings are the only way left.
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (Wallpaper.needsPhotos(this) && !shouldShowRequestPermissionRationale(Manifest.permission.READ_MEDIA_IMAGES)) {
+            open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();  // back from Android's settings: show whether access is now granted
@@ -82,7 +105,8 @@ public class SettingsActivity extends Activity {
         ((TextView) findViewById(R.id.status)).setText(granted
                 ? "Connecté à Apple Music" : "Autorise l'accès pour voir la cover en direct");
         findViewById(R.id.access).setVisibility(granted ? View.GONE : View.VISIBLE);
-        findViewById(R.id.wallpaper_row).setVisibility(Wallpaper.readable() ? View.GONE : View.VISIBLE);
+        findViewById(R.id.wallpaper_row).setVisibility(Wallpaper.readable(this) ? View.GONE : View.VISIBLE);
+        findViewById(R.id.page_row).setVisibility(Wallpaper.slides(this) ? View.VISIBLE : View.GONE);
         changed();
     }
 

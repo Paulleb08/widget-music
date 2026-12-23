@@ -182,7 +182,7 @@ public class MusicWidget extends AppWidgetProvider {
         int[] cover = new int[side * side];
         Bitmap.createScaledBitmap(frame(art, 0), side, side, true).getPixels(cover, 0, side, 0, 0, side, side);
         SharedPreferences p = prefs(c);  // before the first tap: about where launchers put a first widget
-        int[] wall = Wallpaper.behind(c, p.getFloat("left" + id, 0.05f), p.getFloat("top" + id, 0.12f), width, side, Glass.margin(side));
+        int[] wall = Wallpaper.behind(c, p.getInt("page", 0), p.getFloat("left" + id, 0.05f), p.getFloat("top" + id, 0.12f), width, side, Glass.margin(side));
         return Bitmap.createBitmap(Glass.render(cover, wall, side, transparency), side, side, Bitmap.Config.ARGB_8888);
     }
 

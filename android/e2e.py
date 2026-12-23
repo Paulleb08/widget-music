@@ -60,9 +60,11 @@ def shows(color):
     p = im.getpixel((cx - int(side * .4), cy))
     return all(abs(x - y) < 14 for x, y in zip(p, color))
 
+page = 0  # of the Home Screen, where the widget is
 def home_widget():
+    global page
     sh("input keyevent HOME"); time.sleep(1)
-    for _ in range(3):
+    for page in range(3):
         b = find(id("cover"))
         if b: return b
         w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
@@ -179,6 +181,9 @@ wait("dark mode: widget lost", home_widget, 40); wait("dark mode: wrong cover", 
 sh("cmd uimode night no"); time.sleep(4); wait("light mode: widget lost", home_widget, 40)
 
 # The two other styles.
+def settings():
+    """The settings, scrolled down."""
+    sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2); sh("input swipe 50 1900 50 900 400"); time.sleep(1)
 def style(name, shot_name=None):
     sh("am start -W -n local.musicwidget/.SettingsActivity")
     tap(wait(f"no {name} switch", lambda: find(f'text="{name}"'))); time.sleep(2)
@@ -189,13 +194,40 @@ skip(-.7, 1, "Coloré swipe"); tap(find(id("card"))); wait("Coloré: a tap did n
 time.sleep(1); shot("color-paused"); tap(find(id("card")))
 style("Liquid Glass", "glass-settings"); shot("glass-no-wallpaper")
 sh("appops set --uid local.musicwidget MANAGE_EXTERNAL_STORAGE allow"); time.sleep(1)
+if sh("getprop ro.build.version.sdk").strip() == "35":  # wants the photos too
+    settings(); tap(wait("no wallpaper button", lambda: find(id("wallpaper"))))
+    tap(wait("Android does not ask for the photos", lambda: find('text="Allow all"'))); time.sleep(2)
 style("Liquid Glass", "glass-allowed")
+settings()
+if not find(id("transparency")) or find(id("wallpaper")): fail("access given, still asked")
+wait("glass: widget lost", home_widget, 40)
 tap(find(id("card"))); time.sleep(3); shot("glass"); tap(find(id("card")))
 saved = sh("run-as local.musicwidget cat shared_prefs/settings.xml"); b = find(id("card"))
 places = {int(i): float(v) for i, v in re.findall(r'name="left(\d+)" value="([\d.-]+)"', saved)}, {int(i): float(v) for i, v in re.findall(r'name="top(\d+)" value="([\d.-]+)"', saved)}
 print("PLACE:", places, "card", b)
 if not places[0] or any(abs(v * 1080 - b[0]) > 6 for v in places[0].values()) or any(abs(v * 2400 - b[1]) > 6 for v in places[1].values()):
     fail("the glass does not know where the widget is")
+def edge(px):
+    """Where these pixels go from dark to light, clear of the rim."""
+    n = len(px); mid = px[n // 6:-n // 6]; half = (min(mid) + max(mid)) / 2
+    if max(mid) - min(mid) < 20: fail(f"the wallpaper does not show: {min(mid)} to {max(mid)}")
+    return next(i for i, v in enumerate(px) if i >= n // 6 and v > half)
+
+# The glass must show what is really behind it: two edges of the wallpaper go straight through the widget.
+for w, h in ((1080, 2400), (2160, 2400)):
+    x, y = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+    x = ((x - 540) / 1.1 + 540 + page / 3 * (w - 1080)) / w; y = ((y - 1200) / 1.1 + 1200) / h
+    sh(f"am start-foreground-service -n com.apple.android.music/local.fakemusic.FakeMusic --es wallpaper {w}x{h} --ef x {x:.4f} --ef y {y:.4f}"); time.sleep(6)
+    settings()
+    if bool(find(id("page"))) != (w > 1080): fail(f"wallpaper {w}x{h}: the page is asked {w <= 1080}")
+    if w > 1080: tap(find(id(f"page{page + 1}"))); time.sleep(2); shot("glass-page")
+    wait("wallpaper: widget lost", home_widget, 40); time.sleep(3); im = shot(f"glass-wallpaper-{w}")
+    across, down = range(b[0], b[2]), range(b[1], b[3])
+    low, right = b[1] + (b[3] - b[1]) * 3 // 4, b[0] + (b[2] - b[0]) * 3 // 4
+    real = edge([im.getpixel((i, b[1] - 20))[0] for i in across]), edge([im.getpixel((b[0] - 20, i))[1] for i in down])
+    seen = edge([im.getpixel((i, low))[0] for i in across]), edge([im.getpixel((right, i))[1] for i in down])
+    print(f"GLASS {w}x{h} page {page}: wallpaper edges at {real}, in the glass at {seen}")
+    if max(abs(real[0] - seen[0]), abs(real[1] - seen[1])) > 12: fail("the glass does not line up with the wallpaper")
 skip(-.7, 2, "glass swipe"); shot("glass-blue")
 style("Nothing")
 

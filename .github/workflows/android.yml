@@ -10,6 +10,10 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35, 36]  # Android 14, 15 and 16
     defaults:
       run:
         working-directory: android
@@ -26,10 +30,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: pip install pillow
-      - name: Smoke test on Android 14 (install, widget registered, settings open without crash, square cover drawn)
+      - name: Test on the emulator (install, widget registered, settings open without crash, square cover drawn)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel_6  # a phone's real screen: Android caps a widget's images by screen size
@@ -52,13 +56,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-screenshot
+          name: android-screenshot-${{ matrix.api }}
           path: android/*.png
+      - if: matrix.api == 34
+        run: cp app/build/outputs/apk/debug/app-debug.apk MusicWidget.apk
+      - if: matrix.api == 34
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/MusicWidget.apk
+  publish:
+    needs: android  # every version passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
       - name: Publish the APK (release android-latest)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk MusicWidget.apk
           gh release delete android-latest --yes --cleanup-tag || true
           gh release create android-latest MusicWidget.apk --target "$GITHUB_SHA" \
             --title "Music Widget pour Android" --notes "Dernière version, construite depuis $GITHUB_SHA."

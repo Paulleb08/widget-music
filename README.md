@@ -73,7 +73,7 @@ Le même widget pour l'écran d'accueil Android : le morceau en cours dans Apple
 
 Utilisation, comme sur Nothing : touche le widget pour mettre en pause ou relancer, glisse à gauche pour le morceau suivant, à droite pour le précédent.
 Réglages (style, transparence) : ouvre l'app **Music Widget**.
-Liquid Glass : touche **Autoriser le fond d'écran** dans l'app pour que le verre floute et déforme ton vrai fond d'écran (pas possible avec un fond d'écran animé). Android demande pour cela « l'accès à tous les fichiers » ; l'app ne lit que le fond d'écran et n'a pas accès à Internet. Après avoir déplacé le widget, touche-le une fois pour que le verre se recale.
+Liquid Glass : touche **Autoriser le fond d'écran** dans l'app pour que le verre floute et déforme ton vrai fond d'écran (pas possible avec un fond d'écran animé). Android demande pour cela « l'accès à tous les fichiers », et sur Android 15 l'accès à toutes les photos en plus ; l'app ne lit que le fond d'écran et n'a pas accès à Internet. Après avoir déplacé le widget, touche-le une fois pour que le verre se recale. Si ton fond d'écran glisse d'une page à l'autre, choisis aussi dans l'app la page où est le widget.
 Sans musique en cours, toucher le widget ouvre Apple Music.
 
 Mettre à jour : retélécharge l'APK et installe-le par-dessus, les réglages sont gardés.

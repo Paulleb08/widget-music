@@ -37,14 +37,15 @@ public class FakeMusic extends Service {
         play(0);
     }
 
-    // --es wallpaper 1080x2400: a wallpaper of that size, redder to the right and greener to the bottom.
+    // --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String size = intent == null ? null : intent.getStringExtra("wallpaper");
         if (size != null) {
             int w = Integer.parseInt(size.split("x")[0]), h = Integer.parseInt(size.split("x")[1]);
+            float x = intent.getFloatExtra("x", 0), y = intent.getFloatExtra("y", 0);
             int[] px = new int[w * h];
-            for (int i = 0; i < px.length; i++) px[i] = Color.rgb(255 * (i % w) / w, 255 * (i / w) / h, 128);
+            for (int i = 0; i < px.length; i++) px[i] = Color.rgb(i % w < x * w ? 40 : 220, i / w < y * h ? 40 : 220, 128);
             try {
                 getSystemService(WallpaperManager.class).setBitmap(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888));
             } catch (IOException e) {
