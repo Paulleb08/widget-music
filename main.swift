@@ -94,6 +94,7 @@ final class NowPlaying: ObservableObject {
     @Published var playlists: [Playlist] = []  // the ones on the widget, at most 4
     // Not @State: its macro plugin ships only with full Xcode, not the Command Line Tools.
     @Published var hover = false
+    @Published var scale = 1.0  // follows the screen's resolution, see widgetSide
     @Published var adjusting = false  // the transparency slider is showing
     private var coverKey = ""
     private var playlistsLoaded = Date.distantPast
@@ -267,9 +268,10 @@ struct Backdrop: ViewModifier {
     let colored: Bool
     let cover: NSImage?
     var behindWindow = false
+    var radius = 22.0
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if colored {
             content
                 .background {
@@ -312,7 +314,8 @@ struct WidgetView: View {
     @AppStorage("size") private var size = 344.0
     @AppStorage("locked") private var locked = false
     @AppStorage("transparency") private var transparency = 0.5  // Liquid Glass: 0 opaque, 1 see-through
-    private var k: Double { size / 250 }
+    private var side: Double { (size * np.scale).rounded() }
+    private var k: Double { side / 250 }
     private var glass: Bool { style != "color" }
 
     var body: some View {
@@ -325,11 +328,11 @@ struct WidgetView: View {
                 Image(systemName: "music.note").font(.system(size: 60 * k)).foregroundStyle(.secondary)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: side, height: side)
         .overlay { controls.opacity(np.hover ? 1 : 0) }
         .overlay(alignment: .bottom) { if np.adjusting { transparencySlider } }
-        .modifier(Backdrop(colored: !glass, cover: np.cover, behindWindow: true))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .modifier(Backdrop(colored: !glass, cover: np.cover, behindWindow: true, radius: 22 * np.scale))
+        .clipShape(RoundedRectangle(cornerRadius: 22 * np.scale, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(np.title.isEmpty ? "Aucune lecture" : "\(np.title), \(np.artist)")
         .onHover { inside in withAnimation(.easeInOut(duration: 0.15)) { np.hover = inside } }
@@ -389,7 +392,7 @@ struct WidgetView: View {
     private var playlistGrid: some View {
         let gap = 8.0
         let columns = min(np.playlists.count, 2)  // a single playlist fills the widget
-        let tile = (size - 20 - gap * Double(columns - 1)) / Double(columns)
+        let tile = (side - 20 - gap * Double(columns - 1)) / Double(columns)
         return LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: gap), count: columns), spacing: gap) {
             ForEach(np.playlists) { p in
                 Button { np.shuffle(p.id) } label: {
@@ -462,7 +465,7 @@ struct WidgetView: View {
                 .font(.system(size: 22 * k))
                 if glass {
                     buttons.padding(.horizontal, 18 * k).padding(.vertical, 10 * k)
-                        .modifier(Backdrop(colored: false, cover: nil))
+                        .modifier(Backdrop(colored: false, cover: nil, radius: 22 * np.scale))
                 } else {
                     buttons
                 }
@@ -471,13 +474,13 @@ struct WidgetView: View {
             Menu {
                 settings
             } label: {
-                Image(systemName: "gearshape.fill")
+                Image(systemName: "gearshape.fill").font(.system(size: 13 * np.scale))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Paramètres")
-            .padding(8)
+            .padding(8 * np.scale)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(.white)
@@ -497,6 +500,7 @@ final class Panel: NSPanel {
 
 let defaults = UserDefaults.standard
 if let saved = defaults.object(forKey: "size") as? Double { defaults.set(saved < 300 ? 164.0 : 344.0, forKey: "size") }
+defaults.register(defaults: ["size": 344.0])
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let np = NowPlaying()
@@ -515,16 +519,37 @@ panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
 panel.hidesOnDeactivate = false
 if !panel.setFrameUsingName("MusicWidget") { panel.center() }
 panel.setFrameAutosaveName("MusicWidget")
+// The widget's side on `screen`. The resolution a screen has when first met is its reference, where the sizes
+// are Apple's; at any other resolution the widget keeps the same share of the screen.
+func widgetSide(on screen: NSScreen) -> Double {
+    let key = "reference " + screen.localizedName
+    let points = max(screen.frame.width, screen.frame.height)  // the long side, so rotating changes nothing
+    if defaults.double(forKey: key) <= 0 { defaults.set(points, forKey: key) }
+    np.scale = points / defaults.double(forKey: key)
+    return (defaults.double(forKey: "size") * np.scale).rounded()
+}
+// Where the user put the widget: the screen, and its place there from 0 (left, bottom) to 1 (right, top).
+var spot = (screen: "", x: 0.5, y: 0.5)
 // Called at launch, after a resize and after a move.
 fitWindow = {
-    let size = host.fittingSize
+    guard let screen = panel.screen ?? NSScreen.screens.first else { return }
+    let side = widgetSide(on: screen), area = screen.frame
     var frame = panel.frame
-    frame.origin.y += frame.height - size.height
-    frame.size = size
+    frame.origin.y += frame.height - side
+    frame.size = NSSize(width: side, height: side)
     panel.setFrame(frame, display: true)
+    spot = (screen.localizedName, (frame.minX - area.minX) / (area.width - side), (frame.minY - area.minY) / (area.height - side))
     clearDesktopIcons(from: frame)
 }
 fitWindow()
+// New resolution, or a screen plugged in or out: same place, same share of the screen.
+NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+    guard let screen = NSScreen.screens.first(where: { $0.localizedName == spot.screen }) ?? NSScreen.screens.first else { return }
+    let side = widgetSide(on: screen), area = screen.frame
+    panel.setFrame(NSRect(x: area.minX + spot.x * (area.width - side), y: area.minY + spot.y * (area.height - side),
+                          width: side, height: side), display: true)
+    clearDesktopIcons(from: panel.frame)
+}
 panel.orderFrontRegardless()
 // New files land anywhere on the desktop: check for icons under the widget every few seconds.
 // shortcut: if Finder access is refused, this retries (and logs) every 5 s; add a back-off if that matters.

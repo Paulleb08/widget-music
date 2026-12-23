@@ -228,6 +228,35 @@ jobs:
           ./mouse drag $((X + 15)) $((Y + H - 15)) 120 80; sleep 1
           B="$X $Y"; locate; echo "LOCKED: $B -> $X $Y"
           [[ "$X $Y" == "$B" ]] || { echo "FAIL: a locked widget moved"; exit 1; }
+          # Another resolution: the widget keeps its share of the screen; back again, its exact size and place.
+          cat > mode.swift <<'SWIFT'
+          import CoreGraphics
+          // No argument: the widths on offer that differ most from the current one. With one: switch to that mode.
+          let d = CGMainDisplayID(), now = CGDisplayCopyDisplayMode(d)!
+          let all = CGDisplayCopyAllDisplayModes(d, nil) as! [CGDisplayMode]
+          if CommandLine.arguments.count > 1 {
+              let want = CommandLine.arguments[1]
+              let m = all.first { "\($0.width)x\($0.height)" == want }!
+              var c: CGDisplayConfigRef?
+              CGBeginDisplayConfiguration(&c)
+              CGConfigureDisplayWithDisplayMode(c, d, m, nil)
+              print("switch to \(want):", CGCompleteDisplayConfiguration(c, .forSession).rawValue)
+          } else {
+              let other = all.filter { $0.width >= 800 }.max { abs($0.width - now.width) < abs($1.width - now.width) } ?? now
+              print("\(now.width)x\(now.height) \(other.width)x\(other.height)")
+          }
+          SWIFT
+          swiftc mode.swift -o mode
+          read NOW OTHER < <(./mode); echo "RESOLUTION: $NOW -> $OTHER"
+          [[ "${NOW%x*}" != "${OTHER%x*}" ]] || { echo "FAIL: this screen has a single resolution, nothing tested"; exit 1; }
+          B="$X $Y $W $H"
+          ./mode $OTHER; sleep 4; locate; screencapture -x shot-resolution.png
+          WANT=$(awk -v n=${NOW%x*} -v o=${OTHER%x*} 'BEGIN { printf "%d", 164 * o / n + 0.5 }')
+          echo "SCALED: $B -> $X $Y $W $H, expected side $WANT"
+          (( W == H && W >= WANT - 1 && W <= WANT + 1 )) || { echo "FAIL: the widget did not scale with the resolution"; exit 1; }
+          (( X >= 0 && Y >= 0 && X + W <= ${OTHER%x*} && Y + H <= ${OTHER#*x} )) || { echo "FAIL: the widget left the screen"; exit 1; }
+          ./mode $NOW; sleep 4; locate
+          [[ "$X $Y $W $H" == "$B" ]] || { echo "FAIL: size or place not restored with the resolution"; exit 1; }
           # Playlist art is Music's 2 x 2 mosaic (600 px) of the 4 albums, not one track's 300 px cover.
           ID=$(osascript -e 'tell application "Music" to return persistent ID of (first user playlist whose name is "CI")')
           COVER="$HOME/Library/Caches/local.musicwidget/$ID"

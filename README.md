@@ -55,6 +55,7 @@ cd ~/widget-music && git pull && ./build.sh
 - **Changer de style ou de taille** : roue crantée ou clic droit → Liquid Glass / Coloré, Grand / Petit.
 - **Playlists** : quand Music est fermé, le widget montre jusqu'à 4 playlists (tes favorites par défaut) ; un clic en lance une en aléatoire. Pour choisir lesquelles : roue crantée → **Playlists affichées** (ouvre Music une fois pour charger la liste). Music ne laisse lire ni les éléments épinglés ni les images de playlist personnalisées : l'image est une mosaïque des pochettes de 4 albums, comme dans Music.
 - **Icônes du bureau** : comme avec les widgets Apple, un fichier posé sous le widget est déplacé juste à côté (macOS demande une fois l'autorisation de contrôler Finder).
+- **Résolution** : si tu changes la résolution de l'écran, le widget garde sa place et la même proportion de l'écran. La référence (taille Apple) est la résolution au premier lancement ; pour la refaire : `defaults delete local.musicwidget "reference NOM_DE_L_ÉCRAN"` puis relance le widget.
 - **Quitter** : roue crantée → Quitter.
 
 En Liquid Glass, la pochette est dessinée comme dans le widget Photos d'Apple : ses parties claires en blanc, ses parties sombres transparentes, pour voir le fond d'écran à travers.
