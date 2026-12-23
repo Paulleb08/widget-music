@@ -1,0 +1,16 @@
+// Test only, never published: stands in for Apple Music on the CI emulator.
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'local.fakemusic'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.apple.android.music'
+        minSdk 31
+        targetSdk 36
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

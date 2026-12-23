@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = 'MusicWidget'
-include ':app'
+include ':app', ':fakemusic'  // fakemusic: only for the CI test

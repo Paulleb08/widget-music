@@ -17,6 +17,8 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.util.TypedValue;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.PlaybackState;
@@ -38,11 +40,18 @@ public class MusicWidget extends AppWidgetProvider {
         refresh(c);
     }
 
+    // Resized, or the screen's resolution or display size changed.
+    @Override
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager manager, int id, Bundle options) {
+        refresh(c);
+    }
+
     @Override
     public void onReceive(Context c, Intent intent) {
         super.onReceive(c, intent);
         String action = String.valueOf(intent.getAction());
-        MediaController player = MediaListener.player;
+        MediaListener.wake(c);
+        MediaController player = MediaListener.player(c);
         if (action.equals(TOGGLE)) {
             SharedPreferences p = prefs(c);
             p.edit().putBoolean("controls", !p.getBoolean("controls", false)).apply();
@@ -54,26 +63,34 @@ public class MusicWidget extends AppWidgetProvider {
             else if (action.equals(PLAYPAUSE)) {
                 if (playing(player)) t.pause(); else t.play();
             }
+        } else if (action.equals(PREV) || action.equals(NEXT) || action.equals(PLAYPAUSE)) {
+            refresh(c);  // Apple Music was closed since: stop showing its buttons
         }
     }
 
     static boolean playing(MediaController player) {
-        PlaybackState s = player.getPlaybackState();
-        return s != null && s.getState() == PlaybackState.STATE_PLAYING;
+        PlaybackState s = player == null ? null : player.getPlaybackState();
+        return s != null && s.isActive();  // playing, or loading the next track
     }
 
     // Redraws every widget from the current player state and settings.
     static void refresh(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         int[] ids = manager.getAppWidgetIds(new ComponentName(c, MusicWidget.class));
-        if (ids.length > 0) manager.updateAppWidget(ids, render(c));
+        for (int id : ids) {
+            Bundle size = manager.getAppWidgetOptions(id);  // in portrait: the smallest width, the largest height
+            int side = Math.min(size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+                    size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT));
+            manager.updateAppWidget(id, render(c, side > 0 ? side : 170));  // 0: the launcher has not said yet
+        }
     }
 
-    static RemoteViews render(Context c) {
+    // side: the widget's square, in dp.
+    static RemoteViews render(Context c, int side) {
         SharedPreferences p = prefs(c);
         boolean glass = !"color".equals(p.getString("style", "glass"));
         double transparency = p.getInt("transparency", 50) / 100.0;
-        MediaController player = MediaListener.player;
+        MediaController player = MediaListener.player(c);
         Bitmap cover = player == null ? null : cover(player.getMetadata());
 
         boolean controls = player != null && p.getBoolean("controls", false);
@@ -82,7 +99,12 @@ public class MusicWidget extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         v.setImageViewBitmap(R.id.cover, frame(art, glass, controls));
         v.setViewVisibility(R.id.controls, controls ? View.VISIBLE : View.GONE);
-        v.setImageViewResource(R.id.playpause, player != null && playing(player) ? R.drawable.ic_pause : R.drawable.ic_play);
+        v.setImageViewResource(R.id.playpause, playing(player) ? R.drawable.ic_pause : R.drawable.ic_play);
+
+        size(v, R.id.prev, side * 0.26f);
+        size(v, R.id.playpause, side * 0.36f);
+        size(v, R.id.next, side * 0.26f);
+        size(v, R.id.settings, side * 0.21f);
 
         // With nothing to control, a tap opens Apple Music (or the settings, until access is granted).
         PendingIntent tap;
@@ -101,6 +123,11 @@ public class MusicWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.next, broadcast(c, NEXT));
         v.setOnClickPendingIntent(R.id.settings, activity(c, new Intent(c, SettingsActivity.class), 1));
         return v;
+    }
+
+    private static void size(RemoteViews v, int button, float dp) {
+        v.setViewLayoutWidth(button, dp, TypedValue.COMPLEX_UNIT_DIP);
+        v.setViewLayoutHeight(button, dp, TypedValue.COMPLEX_UNIT_DIP);
     }
 
     // A square with Apple's widget corners; Liquid Glass adds a faint sheen and a lit rim, the controls frost the cover.
@@ -180,7 +207,8 @@ public class MusicWidget extends AppWidgetProvider {
     }
 
     private static PendingIntent broadcast(Context c, String action) {
-        Intent i = new Intent(c, MusicWidget.class).setAction(action);
+        Intent i = new Intent(c, MusicWidget.class).setAction(action)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);  // a tap must not wait behind background work
         return PendingIntent.getBroadcast(c, action.hashCode(), i,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }

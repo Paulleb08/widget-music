@@ -14,11 +14,18 @@ import java.util.List;
 // this service gets it, follows Apple Music's session and redraws the widget when it changes.
 public class MediaListener extends NotificationListenerService
         implements MediaSessionManager.OnActiveSessionsChangedListener {
-    static volatile MediaController player;  // Apple Music's session, while it has one
+    private static boolean connected;
+    private MediaController followed;
+    private boolean playing;
 
     private final MediaController.Callback callback = new MediaController.Callback() {
         @Override public void onMetadataChanged(MediaMetadata metadata) { MusicWidget.refresh(MediaListener.this); }
-        @Override public void onPlaybackStateChanged(PlaybackState state) { MusicWidget.refresh(MediaListener.this); }
+        // Also called for every position update: only play and pause change the widget.
+        @Override public void onPlaybackStateChanged(PlaybackState state) {
+            if (MusicWidget.playing(followed) == playing) return;
+            playing = !playing;
+            MusicWidget.refresh(MediaListener.this);
+        }
         @Override public void onSessionDestroyed() { follow(null); }
     };
 
@@ -27,34 +34,47 @@ public class MediaListener extends NotificationListenerService
                 .isNotificationListenerAccessGranted(new ComponentName(c, MediaListener.class));
     }
 
+    // Apple Music's session, asked from Android each time: phones often kill this app in the background,
+    // and a session kept in memory would be lost with it.
+    static MediaController player(Context c) {
+        if (!granted(c)) return null;
+        for (MediaController m : c.getSystemService(MediaSessionManager.class)
+                .getActiveSessions(new ComponentName(c, MediaListener.class))) {
+            if (MusicWidget.APPLE_MUSIC.equals(m.getPackageName())) return m;
+        }
+        return null;
+    }
+
+    // Asks Android to start this service again if it was killed, or the widget would stop following the music.
+    static void wake(Context c) {
+        if (!connected && granted(c)) requestRebind(new ComponentName(c, MediaListener.class));
+    }
+
     @Override
     public void onListenerConnected() {
+        connected = true;
         MediaSessionManager sessions = getSystemService(MediaSessionManager.class);
         ComponentName me = new ComponentName(this, MediaListener.class);
         sessions.addOnActiveSessionsChangedListener(this, me);
-        onActiveSessionsChanged(sessions.getActiveSessions(me));
+        follow(player(this));
     }
 
     @Override
     public void onListenerDisconnected() {
+        connected = false;
         getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(this);
         follow(null);
     }
 
     @Override
     public void onActiveSessionsChanged(List<MediaController> controllers) {
-        MediaController found = null;
-        if (controllers != null) {
-            for (MediaController c : controllers) {
-                if (MusicWidget.APPLE_MUSIC.equals(c.getPackageName())) { found = c; break; }
-            }
-        }
-        follow(found);
+        follow(player(this));
     }
 
     private void follow(MediaController next) {
-        if (player != null) player.unregisterCallback(callback);
-        player = next;
+        if (followed != null) followed.unregisterCallback(callback);
+        followed = next;
+        playing = MusicWidget.playing(next);
         if (next != null) next.registerCallback(callback);
         MusicWidget.refresh(this);
     }

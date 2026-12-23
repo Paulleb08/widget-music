@@ -71,6 +71,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();  // back from Android's settings: show whether access is now granted
+        MediaListener.wake(this);
         boolean granted = MediaListener.granted(this);
         ((TextView) findViewById(R.id.status)).setText(granted
                 ? "Connecté à Apple Music" : "Autorise l'accès pour voir la cover en direct");
@@ -83,6 +84,6 @@ public class SettingsActivity extends Activity {
         MusicWidget.refresh(this);
         FrameLayout preview = findViewById(R.id.preview);
         preview.removeAllViews();
-        preview.addView(MusicWidget.render(this).apply(this, preview));
+        preview.addView(MusicWidget.render(this, 220).apply(this, preview));
     }
 }

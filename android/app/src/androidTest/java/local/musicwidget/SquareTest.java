@@ -32,7 +32,21 @@ public class SquareTest extends InstrumentationTestCase {
 
     public void testWidgetRendersWithoutPlayer() {
         Context c = getInstrumentation().getTargetContext();
-        MusicWidget.render(c).apply(c, new FrameLayout(c));
+        MusicWidget.render(c, 170).apply(c, new FrameLayout(c));
+    }
+
+    public void testControlsScaleWithTheWidget() {
+        Context c = getInstrumentation().getTargetContext();
+        float dp = c.getResources().getDisplayMetrics().density;
+        for (int side : new int[] {80, 170, 350}) {
+            View w = MusicWidget.render(c, side).apply(c, new FrameLayout(c));
+            View controls = w.findViewById(R.id.controls);
+            controls.setVisibility(View.VISIBLE);
+            controls.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            float share = controls.getMeasuredWidth() / (side * dp);
+            assertTrue(side + " dp: " + share, share > 0.8 && share < 0.95);
+            assertTrue(controls.getMeasuredHeight() < side * dp);
+        }
     }
 
     // Pictures of the widget over a wallpaper, pulled by CI to be looked at.
@@ -49,18 +63,20 @@ public class SquareTest extends InstrumentationTestCase {
         paint.setColor(0xFF101030);
         k.drawCircle(220, 430, 150, paint);
 
-        snapshot(c, "widget-glass", MusicWidget.frame(Glass.apply(cover, 0.5), true, false), false);
-        snapshot(c, "widget-color", MusicWidget.frame(cover, false, false), false);
-        snapshot(c, "widget-controls", MusicWidget.frame(cover, false, true), true);
+        snapshot(c, "widget-glass", 170, MusicWidget.frame(Glass.apply(cover, 0.5), true, false), false);
+        snapshot(c, "widget-color", 170, MusicWidget.frame(cover, false, false), false);
+        snapshot(c, "widget-controls", 170, MusicWidget.frame(cover, false, true), true);
+        snapshot(c, "widget-controls-small", 90, MusicWidget.frame(cover, false, true), true);
+        snapshot(c, "widget-controls-large", 350, MusicWidget.frame(cover, false, true), true);
     }
 
-    private static void snapshot(Context c, String name, Bitmap art, boolean controls) throws IOException {
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+    private static void snapshot(Context c, String name, int side, Bitmap art, boolean controls) throws IOException {
+        RemoteViews v = MusicWidget.render(c, side);
         v.setImageViewBitmap(R.id.cover, art);
         v.setViewVisibility(R.id.controls, controls ? View.VISIBLE : View.GONE);
         View w = v.apply(c, new FrameLayout(c));
         float dp = c.getResources().getDisplayMetrics().density;
-        int width = (int) (170 * dp), height = (int) (210 * dp);  // a 2x2 cell, taller than wide as some launchers give
+        int width = (int) (side * dp), height = (int) (side * 1.24 * dp);  // a cell taller than wide as some launchers give
         w.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         w.layout(0, 0, width, height);

@@ -20,11 +20,12 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Build, unit tests, lint
-        run: ./gradlew --no-daemon test lintDebug assembleDebug assembleDebugAndroidTest
+        run: ./gradlew --no-daemon test :app:lintDebug assembleDebug :app:assembleDebugAndroidTest
       - name: Let the runner use KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: pip install pillow
       - name: Smoke test on Android 14 (install, widget registered, settings open without crash, square cover drawn)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -42,10 +43,12 @@ jobs:
             adb shell dumpsys appwidget | grep -q 'local.musicwidget.MusicWidget' && echo WIDGET REGISTERED
             adb shell dumpsys notification | grep -q 'local.musicwidget.MediaListener' && echo LISTENER BOUND
             adb exec-out screencap -p > settings.png
-            adb logcat -d -b crash | tee crash.txt; test ! -s crash.txt
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w local.musicwidget.test/android.test.InstrumentationTestRunner | tee instrument.txt; grep -q '^OK (' instrument.txt
-            for n in widget-glass widget-color widget-controls; do adb exec-out run-as local.musicwidget cat files/$n.png > $n.png; done
+            for n in widget-glass widget-color widget-controls widget-controls-small widget-controls-large; do adb exec-out run-as local.musicwidget cat files/$n.png > $n.png; done
+            adb install -r fakemusic/build/outputs/apk/debug/fakemusic-debug.apk
+            python3 -u e2e.py
+            adb logcat -d -b crash | tee crash.txt; test ! -s crash.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
