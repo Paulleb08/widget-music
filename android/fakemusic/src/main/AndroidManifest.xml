@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <application android:label="Fake Music">
         <service android:name=".FakeMusic" android:exported="true" android:foregroundServiceType="mediaPlayback" />
     </application>

@@ -4,12 +4,15 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.app.WallpaperManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.IBinder;
+import java.io.IOException;
 
 // A player with three tracks, each with a cover of one plain color: red, blue, green.
 public class FakeMusic extends Service {
@@ -32,6 +35,23 @@ public class FakeMusic extends Service {
         });
         session.setActive(true);
         play(0);
+    }
+
+    // --es wallpaper 1080x2400: a wallpaper of that size, redder to the right and greener to the bottom.
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String size = intent == null ? null : intent.getStringExtra("wallpaper");
+        if (size != null) {
+            int w = Integer.parseInt(size.split("x")[0]), h = Integer.parseInt(size.split("x")[1]);
+            int[] px = new int[w * h];
+            for (int i = 0; i < px.length; i++) px[i] = Color.rgb(255 * (i % w) / w, 255 * (i / w) / h, 128);
+            try {
+                getSystemService(WallpaperManager.class).setBitmap(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888));
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        return START_STICKY;
     }
 
     private void play(int n) {
