@@ -47,7 +47,7 @@ jobs:
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w local.musicwidget.test/android.test.InstrumentationTestRunner | tee instrument.txt; grep -q '^OK (' instrument.txt
             adb install -r fakemusic/build/outputs/apk/debug/fakemusic-debug.apk
-            python3 -u e2e.py
+            python3 -u e2e.py --probe
             adb logcat -d -b crash | tee crash.txt; test ! -s crash.txt
       - uses: actions/upload-artifact@v4
         if: always()

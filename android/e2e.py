@@ -73,10 +73,21 @@ def bar():
     im = Image.open(__import__("io").BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("L")
     return sum(im.getpixel((x, y)) < 70 for x in range(b[0], b[2])) / (b[2] - b[0])
 
-def swipe(share, ms=150):
+def finger(x, y, dx, ms, hz):
+    """A finger that speeds up then slows down, seen hz times a second, as a phone's screen reports it."""
+    n = max(2, round(ms * hz / 1000)); out = ["type= raw events", "count= 1", "speed= 1.0", "start data >>"]
+    def at(i, action):
+        s = i / n; out.append(f"DispatchPointer(1000,{1000 + int(1000 * i / hz)},{action},{x + dx * s * s * (3 - 2 * s):.1f},{y},1,1,0,1,1,0,0)")
+    at(0, 0)
+    for i in range(1, n + 1): out.append(f"UserWait({1000 // hz})"); at(i, 2)
+    at(n, 1)
+    open("finger.txt", "w").write("\n".join(out) + "\n"); adb("push", "finger.txt", "/data/local/tmp/finger.txt")
+    return sh("monkey -f /data/local/tmp/finger.txt 1")
+
+def swipe(share, ms=150, hz=60):
     """A sideways swipe across this share of the widget, to the right if positive."""
-    b = find(id("card")); w = b[2] - b[0]; cx, cy = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
-    sh(f"input swipe {int(cx - w * share / 2)} {cy} {int(cx + w * share / 2)} {cy} {ms}")
+    b = find(id("card")); w = b[2] - b[0]
+    return finger((b[0] + b[2]) / 2 - w * share / 2, (b[1] + b[3]) // 2, w * share, ms, hz)
 
 def track(n, what):
     """The player gets to track n, and stays there: a redraw must never count as a swipe."""
@@ -101,13 +112,25 @@ print("ADDED AND SHOWS THE COVER")
 tap(find(id("card"))); wait("a tap did not pause", lambda: player()[0] in PAUSED, 8); time.sleep(1); shot("paused")
 tap(find(id("card"))); wait("a tap did not play", lambda: player()[0] in PLAYING, 8)
 track(1, "taps")
+if "--probe" in sys.argv:
+    b = find(id("card")); y = (b[1] + b[3]) // 2
+    print("STACK:", find(id("swipe")), "card", find(id("swipe_card")))
+    for what, act in [("finger 300ms 60Hz", lambda: swipe(-.7, 300, 60)), ("finger 150ms 60Hz", lambda: swipe(-.7, 150, 60)),
+                      ("finger 150ms 120Hz", lambda: swipe(-.7, 150, 120)), ("finger 100ms 60Hz", lambda: swipe(-.7, 100, 60)),
+                      ("input 150ms", lambda: sh(f"input swipe {b[2] - 70} {y} {b[0] + 70} {y} 150")),
+                      ("input 600ms", lambda: sh(f"input swipe {b[2] - 70} {y} {b[0] + 70} {y} 600"))]:
+        sh("logcat -c"); before = player(); said = act(); time.sleep(4)
+        cards = re.findall(r"open content: content://local.musicwidget.swipe/(\S+)", sh("logcat -d"))
+        print("PROBE:", what, before, "->", player(), "cards", cards[:12]); 
+        if "finger" in what and before == player(): print("PROBE SAID:", said[-600:])
+    sys.exit("PROBE DONE")
 swipe(-.7); track(2, "swipe left")
 wait("the new cover does not show", lambda: shows(BLUE)); shot("home-blue")
 for text in ("Track 2", "Artist"):
     if not find(f'text="{text}"'): fail(text + " is not written on the widget")
 swipe(.7); track(1, "swipe right")
 swipe(-.1); track(1, "tiny swipe")
-swipe(-.7, 60); track(2, "fast swipe"); swipe(.7, 400); track(1, "slow swipe back")
+swipe(-.7, 100, 120); track(2, "fast swipe"); swipe(.7, 400); track(1, "slow swipe back")
 b = find(id("card")); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", lambda: player()[0] in PAUSED, 8)
 tap(b); wait("a tap did not play again", lambda: player()[0] in PLAYING, 8)

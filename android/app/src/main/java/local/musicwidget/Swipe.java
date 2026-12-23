@@ -25,9 +25,9 @@ import java.util.List;
 // the current one: turning loads c+4 (next) or c-2 (previous), and each card has a picture to fetch from here.
 public class Swipe extends ContentProvider {
     private static final int CARDS = 20, FIRST = 10;
-    // The StackView is this many times the widget, shrunk by layout/swipe.xml to cover it: a finger then moves twice
-    // as far for it as for the launcher, and it claims the swipe before the launcher turns the page.
-    private static final float LARGER = 2.5f;
+    // The StackView is this many times the widget, shrunk by layout/swipe.xml to cover it: a finger then moves three
+    // times as far for it as for the launcher, and it claims the swipe before the launcher turns the page.
+    private static final float LARGER = 3.75f;
 
     // Puts fresh cards on the widget, back on the first one. side: in dp. tap: what a tap on the widget does.
     static void attach(Context c, RemoteViews v, int id, int side, PendingIntent tap) {
