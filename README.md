@@ -71,7 +71,9 @@ Le même widget pour l'écran d'accueil Android : le morceau en cours dans Apple
 4. Dans l'app, touche **Ajouter à l'écran d'accueil** et confirme : le widget se place tout seul (taille modifiable).
    Rien ne se passe (Xiaomi/HyperOS) ? Infos de l'app → Autres autorisations → active **Raccourcis sur l'écran d'accueil**, ou ajoute-le à la main : appui long sur l'écran d'accueil → Widgets → Music Widget.
 
-Utilisation : touche la cover pour afficher les boutons (⏮ ⏯ ⏭) et ⚙ (paramètres : style et curseur de transparence 0–100 %), retouche pour les cacher.
+Utilisation, comme sur Nothing : touche le widget pour mettre en pause ou relancer, glisse à gauche pour le morceau suivant, à droite pour le précédent.
+Réglages (style, transparence) : ouvre l'app **Music Widget**.
+Liquid Glass : touche **Autoriser le fond d'écran** dans l'app pour que le verre floute et déforme ton vrai fond d'écran (pas possible avec un fond d'écran animé). Android demande pour cela « l'accès à tous les fichiers » ; l'app ne lit que le fond d'écran et n'a pas accès à Internet. Après avoir déplacé le widget, touche-le une fois pour que le verre se recale.
 Sans musique en cours, toucher le widget ouvre Apple Music.
 
 Mettre à jour : retélécharge l'APK et installe-le par-dessus, les réglages sont gardés.

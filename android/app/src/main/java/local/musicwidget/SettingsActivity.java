@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
@@ -53,6 +54,9 @@ public class SettingsActivity extends Activity {
         findViewById(R.id.access).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
+        findViewById(R.id.wallpaper).setOnClickListener(v -> startActivity(new Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))));
+
         // The launcher shows its own "add this widget" sheet: no hunting through the widgets menu.
         AppWidgetManager widgets = getSystemService(AppWidgetManager.class);
         if (widgets.isRequestPinAppWidgetSupported()) {
@@ -78,6 +82,7 @@ public class SettingsActivity extends Activity {
         ((TextView) findViewById(R.id.status)).setText(granted
                 ? "Connecté à Apple Music" : "Autorise l'accès pour voir la cover en direct");
         findViewById(R.id.access).setVisibility(granted ? View.GONE : View.VISIBLE);
+        findViewById(R.id.wallpaper_row).setVisibility(Wallpaper.readable() ? View.GONE : View.VISIBLE);
         changed();
     }
 
@@ -86,6 +91,6 @@ public class SettingsActivity extends Activity {
         MusicWidget.refresh(this);
         FrameLayout preview = findViewById(R.id.preview);
         preview.removeAllViews();
-        preview.addView(MusicWidget.render(this, 220).apply(this, preview));
+        preview.addView(MusicWidget.render(this, 0, 220).apply(this, preview));
     }
 }

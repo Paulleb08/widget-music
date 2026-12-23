@@ -1,6 +1,7 @@
 package local.musicwidget;
 
 import android.app.NotificationManager;
+import android.app.WallpaperManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.media.MediaMetadata;
@@ -40,6 +41,10 @@ public class MediaListener extends NotificationListenerService
         }
     };
 
+    private final WallpaperManager.OnColorsChangedListener wallpaper = (colors, which) -> {
+        if ("glass".equals(MusicWidget.style(this))) MusicWidget.refresh(this);
+    };
+
     static boolean granted(Context c) {
         return c.getSystemService(NotificationManager.class)
                 .isNotificationListenerAccessGranted(new ComponentName(c, MediaListener.class));
@@ -67,12 +72,14 @@ public class MediaListener extends NotificationListenerService
         MediaSessionManager sessions = getSystemService(MediaSessionManager.class);
         ComponentName me = new ComponentName(this, MediaListener.class);
         sessions.addOnActiveSessionsChangedListener(this, me);
+        getSystemService(WallpaperManager.class).addOnColorsChangedListener(wallpaper, clock);
         follow(player(this));
     }
 
     @Override
     public void onListenerDisconnected() {
         connected = false;
+        getSystemService(WallpaperManager.class).removeOnColorsChangedListener(wallpaper);
         getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(this);
         follow(null);
     }

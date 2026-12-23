@@ -46,7 +46,6 @@ jobs:
             adb exec-out screencap -p > settings.png
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w local.musicwidget.test/android.test.InstrumentationTestRunner | tee instrument.txt; grep -q '^OK (' instrument.txt
-            for n in widget-glass widget-color widget-controls widget-controls-small widget-controls-large; do adb exec-out run-as local.musicwidget cat files/$n.png > $n.png; done
             adb install -r fakemusic/build/outputs/apk/debug/fakemusic-debug.apk
             python3 -u e2e.py
             adb logcat -d -b crash | tee crash.txt; test ! -s crash.txt

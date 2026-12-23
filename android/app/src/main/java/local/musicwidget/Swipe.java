@@ -1,0 +1,85 @@
+package local.musicwidget;
+
+import android.app.PendingIntent;
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.graphics.Rect;
+import android.media.session.MediaController;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.view.View;
+import android.widget.RemoteViews;
+import java.io.FileNotFoundException;
+import java.util.List;
+
+// Left or right on the widget: the next or previous track, as on Nothing phones.
+// Android tells a widget about taps only. So an invisible StackView, whose cards slide up and down, lies over the
+// widget a quarter turn round: a sideways swipe turns a card. The StackView keeps cards c-1 to c+3 loaded, c being
+// the current one: turning loads c+4 (next) or c-2 (previous), and each card has a picture to fetch from here.
+public class Swipe extends ContentProvider {
+    private static final int CARDS = 20, FIRST = 10;
+
+    // Puts fresh cards on the widget, back on the first one. tap: what a tap on the widget does.
+    static void attach(Context c, RemoteViews v, int id, PendingIntent tap) {
+        SharedPreferences p = MusicWidget.prefs(c);
+        int stack = p.getInt("stack" + id, 0) + 1;
+        p.edit().putInt("stack" + id, stack).putInt("card" + id, FIRST).apply();
+        RemoteViews.RemoteCollectionItems.Builder cards = new RemoteViews.RemoteCollectionItems.Builder();
+        for (int i = 0; i < CARDS; i++) {
+            RemoteViews card = new RemoteViews(c.getPackageName(), R.layout.swipe_card);
+            card.setImageViewUri(R.id.swipe_card, Uri.parse("content://local.musicwidget.swipe/" + id + "/" + stack + "/" + i));
+            card.setOnClickFillInIntent(R.id.swipe_card, new Intent().putExtra("card", true));
+            cards.addItem(i, card);
+        }
+        v.setViewVisibility(R.id.swipe, View.VISIBLE);
+        v.setRemoteAdapter(R.id.swipe, cards.build());
+        v.setDisplayedChild(R.id.swipe, FIRST);
+        v.setPendingIntentTemplate(R.id.swipe, tap);
+    }
+
+    // Where the widget is on the screen, from the place of its tapped card: 9/10 of the StackView in size, turned
+    // and enlarged with it (layout/swipe.xml).
+    static Rect widget(Rect card) {
+        int side = Math.round(card.width() / 0.9f);
+        int left = card.left - side, top = card.top + side / 8;
+        return new Rect(left, top, left + side, top + side);
+    }
+
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        List<String> path = uri.getPathSegments();
+        if (path.size() == 3 && path.get(2).matches("[0-9]{1,2}")) loaded(path.get(0), path.get(1), Integer.parseInt(path.get(2)));
+        throw new FileNotFoundException("nothing to show");  // the card stays invisible
+    }
+
+    private synchronized void loaded(String id, String stack, int card) {
+        Context c = getContext();
+        SharedPreferences p = MusicWidget.prefs(c);
+        if (!stack.equals(String.valueOf(p.getInt("stack" + id, 0)))) return;
+        int current = p.getInt("card" + id, FIRST), turn;
+        if (card == (current + 4) % CARDS) turn = 1;
+        else if (card == (current + CARDS - 2) % CARDS) turn = -1;
+        else return;
+        p.edit().putInt("card" + id, (current + turn + CARDS) % CARDS).apply();
+        MediaController player = MediaListener.player(c);
+        if (player == null) return;
+        if (turn == 1) player.getTransportControls().skipToNext(); else player.getTransportControls().skipToPrevious();
+        // A new track redraws the widget with fresh cards; the same track started again would not.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (stack.equals(String.valueOf(p.getInt("stack" + id, 0)))) MusicWidget.refresh(c);
+        }, 1500);
+    }
+
+    @Override public boolean onCreate() { return true; }
+    @Override public String getType(Uri uri) { return null; }
+    @Override public Cursor query(Uri u, String[] a, String b, String[] d, String e) { return null; }
+    @Override public Uri insert(Uri u, ContentValues v) { return null; }
+    @Override public int delete(Uri u, String s, String[] a) { return 0; }
+    @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
+}

@@ -166,7 +166,40 @@
                     android:progressBackgroundTint="#FF48484A"
                     android:progressTint="#FFFFFFFF"
                     android:thumbTint="#FFFFFFFF" />
+                <LinearLayout
+                    android:id="@+id/wallpaper_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Pour flouter et déformer ton fond d'écran, le verre doit pouvoir le lire. Android ne le permet qu'avec « l'accès à tous les fichiers ». L'app lit seulement le fond d'écran et n'a pas accès à Internet."
+                        android:textColor="#FF8E8E93"
+                        android:textSize="13sp" />
+                    <Button
+                        android:id="@+id/wallpaper"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/pill_dark"
+                        android:stateListAnimator="@null"
+                        android:text="Autoriser le fond d'écran"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="15sp" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center"
+            android:text="Sur le widget : touche pour mettre en pause ou relancer, glisse à gauche ou à droite pour changer de morceau."
+            android:textColor="#FF8E8E93"
+            android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

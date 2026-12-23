@@ -10,10 +10,11 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
@@ -28,11 +29,10 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 // The Home Screen widget: Apple Music's current track on a card (Nothing style) or its cover alone
-// (Liquid Glass, Coloré), and the player buttons after a tap on it.
+// (Liquid Glass, Coloré). A tap pauses or plays, a swipe changes track (Swipe).
 public class MusicWidget extends AppWidgetProvider {
     static final String APPLE_MUSIC = "com.apple.android.music";
-    private static final String TOGGLE = "local.musicwidget.TOGGLE", PREV = "local.musicwidget.PREV",
-            PLAYPAUSE = "local.musicwidget.PLAYPAUSE", NEXT = "local.musicwidget.NEXT";
+    private static final String PLAYPAUSE = "local.musicwidget.PLAYPAUSE";
 
     // "nothing", "glass" or "color".
     static String style(Context c) {
@@ -57,23 +57,28 @@ public class MusicWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context c, Intent intent) {
         super.onReceive(c, intent);
-        String action = String.valueOf(intent.getAction());
         MediaListener.wake(c);
+        if (!PLAYPAUSE.equals(intent.getAction())) return;
         MediaController player = MediaListener.player(c);
-        if (action.equals(TOGGLE)) {
-            SharedPreferences p = prefs(c);
-            p.edit().putBoolean("controls", !p.getBoolean("controls", false)).apply();
-            refresh(c);
-        } else if (player != null) {
-            MediaController.TransportControls t = player.getTransportControls();
-            if (action.equals(PREV)) t.skipToPrevious();
-            else if (action.equals(NEXT)) t.skipToNext();
-            else if (action.equals(PLAYPAUSE)) {
-                if (playing(player)) t.pause(); else t.play();
-            }
-        } else if (action.equals(PREV) || action.equals(NEXT) || action.equals(PLAYPAUSE)) {
-            refresh(c);  // Apple Music was closed since: stop showing its buttons
+        if (player != null) {
+            if (playing(player)) player.getTransportControls().pause(); else player.getTransportControls().play();
         }
+        boolean moved = moved(c, intent);
+        if (player == null || moved) refresh(c);  // closed since: a tap must open Apple Music again
+    }
+
+    // A tap tells where the widget is, which Liquid Glass needs to show the right part of the wallpaper.
+    private static boolean moved(Context c, Intent tap) {
+        Rect at = tap.getSourceBounds();
+        if (at == null || !"glass".equals(style(c))) return false;
+        if (tap.getBooleanExtra("card", false)) at = Swipe.widget(at);
+        int id = tap.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+        Point screen = Wallpaper.screen(c);
+        float left = (float) at.left / screen.x, top = (float) at.top / screen.y;
+        SharedPreferences p = prefs(c);
+        if (Math.abs(left - p.getFloat("left" + id, -1)) < 0.004f && Math.abs(top - p.getFloat("top" + id, -1)) < 0.004f) return false;
+        p.edit().putFloat("left" + id, left).putFloat("top" + id, top).apply();
+        return true;
     }
 
     static boolean playing(MediaController player) {
@@ -89,25 +94,23 @@ public class MusicWidget extends AppWidgetProvider {
             Bundle size = manager.getAppWidgetOptions(id);  // in portrait: the smallest width, the largest height
             int side = Math.min(size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
                     size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT));
-            manager.updateAppWidget(id, render(c, side > 0 ? side : 170));  // 0: the launcher has not said yet
+            manager.updateAppWidget(id, render(c, id, side > 0 ? side : 170));  // 0: the launcher has not said yet
         }
     }
 
-    // side: the widget's square, in dp.
-    static RemoteViews render(Context c, int side) {
+    // id: the widget, 0 for the preview in the settings. side: its square, in dp.
+    static RemoteViews render(Context c, int id, int side) {
         MediaController player = MediaListener.player(c);
         Bitmap cover = player == null ? null : cover(player.getMetadata());
-        boolean controls = player != null && prefs(c).getBoolean("controls", false);
-        RemoteViews v = "nothing".equals(style(c))
-                ? nothing(c, side, player, cover, controls) : coverOnly(c, side, player, cover, controls);
-        clicks(c, v, player);
+        RemoteViews v = "nothing".equals(style(c)) ? nothing(c, side, player, cover) : coverOnly(c, id, side, player, cover);
+        size(v, R.id.card, side);
+        clicks(c, v, id, player);
         return v;
     }
 
     // Shares of the card's side, measured on Nothing's own media widget.
-    private static RemoteViews nothing(Context c, int side, MediaController player, Bitmap cover, boolean controls) {
+    private static RemoteViews nothing(Context c, int side, MediaController player, Bitmap cover) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_nothing);
-        size(v, R.id.card, side);
         size(v, R.id.cover, side * 0.45f);
         margin(v, R.id.cover, RemoteViews.MARGIN_START, side * 0.05f);
         margin(v, R.id.cover, RemoteViews.MARGIN_TOP, side * 0.05f);
@@ -122,22 +125,19 @@ public class MusicWidget extends AppWidgetProvider {
         margin(v, R.id.artist, RemoteViews.MARGIN_TOP, side * 0.015f);
         margin(v, R.id.progress, RemoteViews.MARGIN_TOP, side * 0.06f);
         v.setViewLayoutHeight(R.id.progress, side * 0.015f, TypedValue.COMPLEX_UNIT_DIP);
-        margin(v, R.id.controls, RemoteViews.MARGIN_BOTTOM, side * 0.06f);
-        for (int button : new int[] {R.id.prev, R.id.next, R.id.settings}) size(v, button, side * 0.29f);
         size(v, R.id.note, side * 0.4f);
 
         boolean on = player != null;
         v.setViewVisibility(R.id.note, on ? View.GONE : View.VISIBLE);
         v.setViewVisibility(R.id.cover, on ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.playpause, on ? View.VISIBLE : View.GONE);
-        v.setViewVisibility(R.id.info, on && !controls ? View.VISIBLE : View.GONE);
-        v.setViewVisibility(R.id.controls, controls ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.info, on ? View.VISIBLE : View.GONE);
         if (!on) return v;
 
         MediaMetadata m = player.getMetadata();
         v.setTextViewText(R.id.title, m == null ? "" : m.getString(MediaMetadata.METADATA_KEY_TITLE));
         v.setTextViewText(R.id.artist, m == null ? "" : m.getString(MediaMetadata.METADATA_KEY_ARTIST));
-        v.setImageViewBitmap(R.id.cover, frame(cover == null ? placeholder(c, false) : cover, false, false, 0.2f));
+        v.setImageViewBitmap(R.id.cover, frame(cover == null ? placeholder(c, false) : cover, 0.2f));
         v.setImageViewResource(R.id.playpause, playing(player) ? R.drawable.nothing_pause : R.drawable.nothing_play);
         progress(v, player);
         return v;
@@ -163,41 +163,45 @@ public class MusicWidget extends AppWidgetProvider {
         v.setProgressBar(R.id.progress, 1000, duration > 0 ? (int) (1000 * position / duration) : 0, false);
     }
 
-    private static RemoteViews coverOnly(Context c, int side, MediaController player, Bitmap cover, boolean controls) {
+    private static RemoteViews coverOnly(Context c, int id, int side, MediaController player, Bitmap cover) {
         boolean glass = "glass".equals(style(c));
-        double transparency = prefs(c).getInt("transparency", 50) / 100.0;
-        Bitmap art = cover == null ? placeholder(c, glass) : glass ? Glass.apply(cover, transparency) : cover;
-
+        Bitmap art = cover == null ? placeholder(c, glass) : cover;
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        v.setImageViewBitmap(R.id.cover, frame(art, glass, controls, 0.14f));
-        v.setViewVisibility(R.id.controls, controls ? View.VISIBLE : View.GONE);
-        v.setImageViewResource(R.id.playpause, playing(player) ? R.drawable.ic_pause : R.drawable.ic_play);
-
-        size(v, R.id.prev, side * 0.26f);
+        v.setImageViewBitmap(R.id.cover, glass
+                ? glass(c, id, side, art, cover == null ? 1 : prefs(c).getInt("transparency", 50) / 100.0) : frame(art, 0.14f));
+        boolean paused = player != null && !playing(player);
+        v.setInt(R.id.cover, "setColorFilter", paused ? 0x59000000 : 0);
+        v.setViewVisibility(R.id.playpause, paused ? View.VISIBLE : View.GONE);
         size(v, R.id.playpause, side * 0.36f);
-        size(v, R.id.next, side * 0.26f);
-        size(v, R.id.settings, side * 0.21f);
         return v;
     }
 
-    private static void clicks(Context c, RemoteViews v, MediaController player) {
+    private static Bitmap glass(Context c, int id, int dp, Bitmap art, double transparency) {
+        float width = dp * c.getResources().getDisplayMetrics().density;  // on the screen
+        int side = Math.min(600, Math.round(width));
+        int[] cover = new int[side * side];
+        Bitmap.createScaledBitmap(frame(art, 0), side, side, true).getPixels(cover, 0, side, 0, 0, side, side);
+        SharedPreferences p = prefs(c);  // before the first tap: about where launchers put a first widget
+        int[] wall = Wallpaper.behind(c, p.getFloat("left" + id, 0.05f), p.getFloat("top" + id, 0.12f), width, side, Glass.margin(side));
+        return Bitmap.createBitmap(Glass.render(cover, wall, side, transparency), side, side, Bitmap.Config.ARGB_8888);
+    }
+
+    private static void clicks(Context c, RemoteViews v, int id, MediaController player) {
+        v.setViewVisibility(R.id.swipe, View.GONE);
         // With nothing to control, a tap opens Apple Music (or the settings, until access is granted).
         PendingIntent tap;
         if (player != null) {
-            tap = broadcast(c, TOGGLE);
-        } else if (!MediaListener.granted(c)) {
-            tap = activity(c, new Intent(c, SettingsActivity.class), 1);
+            // FLAG_RECEIVER_FOREGROUND: a tap must not wait behind background work. Mutable: the launcher adds the
+            // widget's place on the screen.
+            tap = PendingIntent.getBroadcast(c, id, new Intent(c, MusicWidget.class).setAction(PLAYPAUSE)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+                    PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            if (id != 0) Swipe.attach(c, v, id, tap);
         } else {
-            Intent open = c.getPackageManager().getLaunchIntentForPackage(APPLE_MUSIC);
+            Intent open = MediaListener.granted(c) ? c.getPackageManager().getLaunchIntentForPackage(APPLE_MUSIC) : null;
             tap = open != null ? activity(c, open, 2) : activity(c, new Intent(c, SettingsActivity.class), 1);
         }
-        v.setOnClickPendingIntent(R.id.cover, tap);
         v.setOnClickPendingIntent(R.id.card, tap);
-        v.setOnClickPendingIntent(R.id.controls, broadcast(c, TOGGLE));
-        v.setOnClickPendingIntent(R.id.prev, broadcast(c, PREV));
-        v.setOnClickPendingIntent(R.id.playpause, broadcast(c, PLAYPAUSE));
-        v.setOnClickPendingIntent(R.id.next, broadcast(c, NEXT));
-        v.setOnClickPendingIntent(R.id.settings, activity(c, new Intent(c, SettingsActivity.class), 1));
     }
 
     private static void margin(RemoteViews v, int view, int edge, float dp) {
@@ -209,51 +213,21 @@ public class MusicWidget extends AppWidgetProvider {
         v.setViewLayoutHeight(button, dp, TypedValue.COMPLEX_UNIT_DIP);
     }
 
-    // A square with rounded corners (radius: share of the side, 0.14 for Apple's widgets); Liquid Glass adds a faint sheen and a lit rim, the controls frost the cover.
-    static Bitmap frame(Bitmap art, boolean glass, boolean dim, float corner) {
+    // The middle square of a picture, with rounded corners (a share of the side; 0.14 for Apple's widgets).
+    static Bitmap frame(Bitmap art, float corner) {
         int side = Math.min(art.getWidth(), art.getHeight());
-        if (dim) art = blur(art);
         Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(out);
-        RectF square = new RectF(0, 0, side, side);
-        float radius = side * corner;
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        if (glass) {
-            paint.setColor(0x14FFFFFF);
-            canvas.drawRoundRect(square, radius, radius, paint);
-        }
         BitmapShader shader = new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         Matrix centre = new Matrix();
         centre.setTranslate((side - art.getWidth()) / 2f, (side - art.getHeight()) / 2f);
         shader.setLocalMatrix(centre);
-        paint.setColor(Color.BLACK);  // opaque: the shader is drawn with the paint's alpha
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setShader(shader);
-        canvas.drawRoundRect(square, radius, radius, paint);
-        paint.setShader(null);
-        if (dim) {
-            paint.setColor(0x59000000);
-            canvas.drawRoundRect(square, radius, radius, paint);
-        }
-        if (glass) {
-            float w = side / 150f;
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(w);
-            paint.setColor(0x66FFFFFF);
-            square.inset(w / 2, w / 2);
-            canvas.drawRoundRect(square, radius, radius, paint);
-        }
+        new Canvas(out).drawRoundRect(new RectF(0, 0, side, side), side * corner, side * corner, paint);
         return out;
     }
 
-    // Halving then doubling with filtering: a smooth blur that a widget, which cannot blur live, can carry.
-    private static Bitmap blur(Bitmap b) {
-        Bitmap s = b;
-        for (int i = 0; i < 4; i++) s = Bitmap.createScaledBitmap(s, Math.max(1, s.getWidth() / 2), Math.max(1, s.getHeight() / 2), true);
-        for (int i = 0; i < 4; i++) s = Bitmap.createScaledBitmap(s, s.getWidth() * 2, s.getHeight() * 2, true);
-        return Bitmap.createScaledBitmap(s, b.getWidth(), b.getHeight(), true);
-    }
-
-    // Nothing playing: a music note, on a dark gradient for Coloré, on the glass sheen for Liquid Glass.
+    // Nothing playing: a music note, on a dark gradient for Coloré, alone for Liquid Glass.
     private static Bitmap placeholder(Context c, boolean glass) {
         Bitmap b = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(b);
@@ -283,13 +257,6 @@ public class MusicWidget extends AppWidgetProvider {
         int side = Math.max(b.getWidth(), b.getHeight());
         if (side <= 600) return b;
         return Bitmap.createScaledBitmap(b, b.getWidth() * 600 / side, b.getHeight() * 600 / side, true);
-    }
-
-    private static PendingIntent broadcast(Context c, String action) {
-        Intent i = new Intent(c, MusicWidget.class).setAction(action)
-                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);  // a tap must not wait behind background work
-        return PendingIntent.getBroadcast(c, action.hashCode(), i,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private static PendingIntent activity(Context c, Intent i, int code) {
