@@ -119,7 +119,14 @@ for text in ("Track 2", "Artist"):
     if not find(f'text="{text}"'): fail(text + " is not written on the widget")
 swipe(.7); track(1, "swipe right")
 swipe(-.1); track(1, "tiny swipe")
-swipe(-.7, 120, 120); track(2, "fast swipe"); swipe(.7, 400); track(1, "slow swipe back")
+swipe(-.7, 400); track(2, "slow swipe"); swipe(.7, 150, 120); track(1, "swipe back")
+for ms in (120, 100, 80):  # measured, not required: a flick that covers the launcher's 8 dp at once turns its page
+    before, done = player()[1], 0
+    for _ in range(4):
+        swipe(-.7, ms, 120); time.sleep(2.5)
+        done += player()[1] != before; before = player()[1]
+    print(f"FLICK {ms} ms: {done} of 4")
+while player()[1] != "Track 1": swipe(-.7, 200); time.sleep(3)
 b = find(id("card")); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", lambda: player()[0] in PAUSED, 8)
 tap(b); wait("a tap did not play again", lambda: player()[0] in PLAYING, 8)

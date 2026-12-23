@@ -28,9 +28,10 @@ import java.util.List;
 // (forward) and 5 to 8 (back).
 public class Swipe extends ContentProvider {
     private static final int CARDS = 20, FIRST = 10;
-    // The StackView is this many times the widget, shrunk by layout/swipe.xml to cover it: a finger then moves three
-    // times as far for it as for the launcher, and it claims the swipe before the launcher turns the page.
-    private static final float LARGER = 3.75f;
+    // The StackView's size in widgets, which layout/swipe.xml scales by 1/4 and 5 to cover the widget: along its
+    // length a finger moves four times as far for it as for the launcher, so it claims the swipe before the launcher
+    // turns the page. Narrow, because Android draws pictures of the cards' full size.
+    private static final float LENGTH = 5, WIDTH = 0.25f;
     private String last;  // the last card counted, and when
     private long lastTime;
 
@@ -47,17 +48,17 @@ public class Swipe extends ContentProvider {
             cards.addItem(i, card);
         }
         v.setViewVisibility(R.id.swipe, View.VISIBLE);
-        v.setViewLayoutWidth(R.id.swipe, side * LARGER, TypedValue.COMPLEX_UNIT_DIP);
-        v.setViewLayoutHeight(R.id.swipe, side * LARGER, TypedValue.COMPLEX_UNIT_DIP);
+        v.setViewLayoutWidth(R.id.swipe, side * WIDTH, TypedValue.COMPLEX_UNIT_DIP);
+        v.setViewLayoutHeight(R.id.swipe, side * LENGTH, TypedValue.COMPLEX_UNIT_DIP);
         v.setRemoteAdapter(R.id.swipe, cards.build());
         v.setDisplayedChild(R.id.swipe, FIRST);
         v.setPendingIntentTemplate(R.id.swipe, tap);
     }
 
     // Where the widget is on the screen, from the place of its tapped card: 9/10 of the StackView in size, turned
-    // and shrunk with it, a width being given as it was before.
+    // and scaled with it, its length being given as it was before.
     static Rect widget(Rect card) {
-        int side = Math.round(card.width() / 0.9f / LARGER);
+        int side = Math.round(card.height() / 0.9f / LENGTH);
         int left = card.left - side, top = card.top + side / 8;
         return new Rect(left, top, left + side, top + side);
     }
