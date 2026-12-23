@@ -85,7 +85,7 @@ def finger(x, y, dx, ms, hz):
     open("finger.txt", "w").write("\n".join(out) + "\n"); adb("push", "finger.txt", "/data/local/tmp/finger.txt")
     return sh("monkey -f /data/local/tmp/finger.txt 1")
 
-def swipe(share, ms=150, hz=60):
+def swipe(share, ms=200, hz=60):
     """A sideways swipe across this share of the widget, to the right if positive."""
     b = find(id("card")); w = b[2] - b[0]
     return finger((b[0] + b[2]) / 2 - w * share / 2, (b[1] + b[3]) // 2, w * share, ms, hz)
@@ -95,6 +95,15 @@ def track(n, what):
     wait(f"{what}: not on track {n} but {player()[1]}", lambda: player()[1] == f"Track {n}", 8)
     time.sleep(3)
     if player()[1] != f"Track {n}": fail(f"{what}: went on to {player()[1]} by itself")
+
+lost = 0
+def skip(share, n, what, ms=200):
+    """A swipe that must get to track n. One the launcher took is tried again, and counted: see the end."""
+    global lost
+    before = player()[1]; swipe(share, ms); end = time.time() + 5
+    while player()[1] == before and time.time() < end: time.sleep(.3)
+    if player()[1] == before: lost += 1; print("LOST:", what); swipe(share, ms)
+    track(n, what)
 
 # A phone-like screen.
 sh("wm size 1080x2400; wm density 420"); time.sleep(5)
@@ -113,26 +122,27 @@ print("ADDED AND SHOWS THE COVER")
 tap(find(id("card"))); wait("a tap did not pause", lambda: player()[0] in PAUSED, 8); time.sleep(1); shot("paused")
 tap(find(id("card"))); wait("a tap did not play", lambda: player()[0] in PLAYING, 8)
 track(1, "taps")
-swipe(-.7); track(2, "swipe left")
+skip(-.7, 2, "swipe left")
 wait("the new cover does not show", lambda: shows(BLUE)); shot("home-blue")
 for text in ("Track 2", "Artist"):
     if not find(f'text="{text}"'): fail(text + " is not written on the widget")
-swipe(.7); track(1, "swipe right")
+skip(.7, 1, "swipe right")
 swipe(-.1); track(1, "tiny swipe")
-swipe(-.7, 400); track(2, "slow swipe"); swipe(.7, 150, 120); track(1, "swipe back")
-for ms in (120, 100, 80):  # measured, not required: a flick that covers the launcher's 8 dp at once turns its page
+skip(-.7, 2, "slow swipe", 400); skip(.7, 1, "swipe back")
+for ms in (300, 200, 150, 100):  # a flick covering the launcher's 8 dp at once turns its page: measured, not required
     before, done = player()[1], 0
-    for _ in range(4):
-        swipe(-.7, ms, 120); time.sleep(2.5)
+    for _ in range(6):
+        swipe(-.7, ms); time.sleep(2.5)
         done += player()[1] != before; before = player()[1]
-    print(f"FLICK {ms} ms: {done} of 4")
+    print(f"SWIPES OF {ms} ms: {done} of 6")
+    if ms >= 200 and done < 5: fail(f"only {done} of 6 swipes of {ms} ms worked")
 while player()[1] != "Track 1": swipe(-.7, 200); time.sleep(3)
 b = find(id("card")); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", lambda: player()[0] in PAUSED, 8)
 tap(b); wait("a tap did not play again", lambda: player()[0] in PLAYING, 8)
-swipe(-.7); time.sleep(.3); swipe(-.7); track(3, "two quick swipes")
+skip(-.7, 2, "first of two"); skip(-.7, 3, "second of two")
 if player()[0] not in PLAYING: fail("a swipe also paused")
-swipe(.7); track(2, "back"); a = bar(); time.sleep(8); z = bar()
+skip(.7, 2, "back"); a = bar(); time.sleep(14); z = bar()
 print(f"PROGRESS: {a:.2f} then {z:.2f}")
 if not .3 < a < z - .05: fail("the progress bar does not follow the track")
 print("TAP AND SWIPES WORK")
@@ -142,9 +152,7 @@ adb("root"); time.sleep(2); adb("wait-for-device")
 def kill():
     for _ in range(3):
         sh("kill -9 $(pidof local.musicwidget)"); time.sleep(.3)
-kill(); t = time.time(); swipe(-.7)
-wait("after being killed, a swipe did nothing", lambda: player()[1] == "Track 3", 8)
-print(f"KILLED, SWIPE WORKED IN {time.time() - t:.1f}s"); track(3, "killed")
+kill(); skip(-.7, 3, "killed"); print("KILLED, SWIPE WORKED")
 wait("after being killed, the cover does not follow", lambda: shows(GREEN)); shot("after-kill")
 kill(); tap(find(id("card"))); wait("after being killed, a tap did nothing", lambda: player()[0] in PAUSED, 8)
 tap(find(id("card"))); wait("after being killed, a tap did not play", lambda: player()[0] in PLAYING, 8)
@@ -157,7 +165,7 @@ for size, density, name in (("720x1600", 280, "resolution"), ("1080x2400", 500, 
     sh(f"wm size {size}; wm density {density}"); time.sleep(8)
     wait(f"{name}: widget lost", home_widget, 40)
     wait(f"{name}: wrong cover", lambda: shows(GREEN)); track(3, name)
-    swipe(.7); track(2, name + " swipe"); swipe(-.7); track(3, name + " swipe back"); shot(name)
+    skip(.7, 2, name + " swipe"); skip(-.7, 3, name + " swipe back"); shot(name)
 
 sh("cmd uimode night yes"); time.sleep(4)
 wait("dark mode: widget lost", home_widget, 40); wait("dark mode: wrong cover", lambda: shows(GREEN)); shot("dark")
@@ -170,7 +178,7 @@ def style(name, shot_name=None):
     if shot_name: shot(shot_name)
     wait(f"{name}: widget lost", home_widget, 40)
 style("Coloré"); wait("Coloré: wrong cover", lambda: shows(GREEN)); track(3, "Coloré")
-swipe(-.7); track(1, "Coloré swipe"); tap(find(id("card"))); wait("Coloré: a tap did not pause", lambda: player()[0] in PAUSED, 8)
+skip(-.7, 1, "Coloré swipe"); tap(find(id("card"))); wait("Coloré: a tap did not pause", lambda: player()[0] in PAUSED, 8)
 time.sleep(1); shot("color-paused"); tap(find(id("card")))
 style("Liquid Glass", "glass-settings"); shot("glass-no-wallpaper")
 sh("appops set --uid local.musicwidget MANAGE_EXTERNAL_STORAGE allow"); time.sleep(1)
@@ -181,10 +189,12 @@ places = {int(i): float(v) for i, v in re.findall(r'name="left(\d+)" value="([\d
 print("PLACE:", places, "card", b)
 if not places[0] or any(abs(v * 1080 - b[0]) > 6 for v in places[0].values()) or any(abs(v * 2400 - b[1]) > 6 for v in places[1].values()):
     fail("the glass does not know where the widget is")
-swipe(-.7); track(2, "glass swipe"); shot("glass-blue")
+skip(-.7, 2, "glass swipe"); shot("glass-blue")
 style("Nothing")
 
 # Apple Music closed: the note.
 sh("am force-stop com.apple.android.music"); time.sleep(3); shot("music-closed")
 if not find(id("note")): fail("no note with Apple Music closed")
+print("SWIPES LOST:", lost)
+if lost > 2: fail(f"{lost} swipes lost")
 print("E2E PASSED")

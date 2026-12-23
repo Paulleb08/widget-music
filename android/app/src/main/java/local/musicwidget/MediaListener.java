@@ -31,13 +31,14 @@ public class MediaListener extends NotificationListenerService
         @Override public void onSessionDestroyed() { follow(null); }
     };
 
-    // While the music plays, the Nothing style's progress bar moves every 3 seconds.
+    // While the music plays, the Nothing style's progress bar moves every 10 seconds: Android redraws the
+    // whole widget for it, and a swipe starting at that instant can be lost to the launcher.
     private final Handler clock = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!playing) return;
             MusicWidget.progress(MediaListener.this, followed);
-            clock.postDelayed(this, 3000);
+            clock.postDelayed(this, 10000);
         }
     };
 
@@ -96,6 +97,6 @@ public class MediaListener extends NotificationListenerService
         if (next != null) next.registerCallback(callback);
         MusicWidget.refresh(this);
         clock.removeCallbacks(tick);
-        clock.postDelayed(tick, 3000);
+        clock.postDelayed(tick, 10000);
     }
 }
