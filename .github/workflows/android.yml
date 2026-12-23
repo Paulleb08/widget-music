@@ -32,6 +32,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          profile: pixel_6  # a phone's real screen: Android caps a widget's images by screen size
           disable-animations: true
           working-directory: android
           script: |

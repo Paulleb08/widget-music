@@ -18,8 +18,9 @@ def shot(name):
 
 def fail(msg):
     shot("FAIL")
-    print(sh("uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml")[:6000])
-    print(sh("logcat -d -t 200 *:W")[-4000:])
+    print("CRASHES:", sh("logcat -d -b crash")[-5000:])
+    print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|AppWidgetService|fakemusic' | tail -60"))
+    print("PLAYER:", player())
     sys.exit("FAIL: " + msg)
 
 def find(pattern):
