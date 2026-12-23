@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -21,19 +22,23 @@ import java.util.List;
 
 // Left or right on the widget: the next or previous track, as on Nothing phones.
 // Android tells a widget about taps only. So an invisible StackView, whose cards slide up and down, lies over the
-// widget a quarter turn round: a sideways swipe turns a card. The StackView keeps cards c-1 to c+3 loaded, c being
-// the current one: turning loads c+4 (next) or c-2 (previous), and each card has a picture to fetch from here.
+// widget a quarter turn round: a sideways swipe turns a card. Each card has a picture to fetch from here, and the
+// StackView keeps cards c-1 to c+3 loaded, c being the current one. Every update of the widget goes back to card 10,
+// which loads 9 to 13, and a new StackView starts on card 0, which loads 19 to 3: only swipes load 14 to 17
+// (forward) and 5 to 8 (back).
 public class Swipe extends ContentProvider {
     private static final int CARDS = 20, FIRST = 10;
     // The StackView is this many times the widget, shrunk by layout/swipe.xml to cover it: a finger then moves three
     // times as far for it as for the launcher, and it claims the swipe before the launcher turns the page.
     private static final float LARGER = 3.75f;
+    private String last;  // the last card counted, and when
+    private long lastTime;
 
     // Puts fresh cards on the widget, back on the first one. side: in dp. tap: what a tap on the widget does.
     static void attach(Context c, RemoteViews v, int id, int side, PendingIntent tap) {
         SharedPreferences p = MusicWidget.prefs(c);
         int stack = p.getInt("stack" + id, 0) + 1;
-        p.edit().putInt("stack" + id, stack).putInt("card" + id, FIRST).apply();
+        p.edit().putInt("stack" + id, stack).apply();
         RemoteViews.RemoteCollectionItems.Builder cards = new RemoteViews.RemoteCollectionItems.Builder();
         for (int i = 0; i < CARDS; i++) {
             RemoteViews card = new RemoteViews(c.getPackageName(), R.layout.swipe_card);
@@ -65,14 +70,16 @@ public class Swipe extends ContentProvider {
     }
 
     private synchronized void loaded(String id, String stack, int card) {
+        int turn = card >= FIRST + 4 && card < FIRST + 8 ? 1 : card <= FIRST - 2 && card > FIRST - 6 ? -1 : 0;
         Context c = getContext();
         SharedPreferences p = MusicWidget.prefs(c);
-        if (!stack.equals(String.valueOf(p.getInt("stack" + id, 0)))) return;
-        int current = p.getInt("card" + id, FIRST), turn;
-        if (card == (current + 4) % CARDS) turn = 1;
-        else if (card == (current + CARDS - 2) % CARDS) turn = -1;
-        else return;
-        p.edit().putInt("card" + id, (current + turn + CARDS) % CARDS).apply();
+        if (turn == 0 || !stack.equals(String.valueOf(p.getInt("stack" + id, 0)))) return;
+        // Android may ask twice for one picture.
+        String key = id + "/" + stack + "/" + card;
+        long now = SystemClock.uptimeMillis();
+        if (key.equals(last) && now - lastTime < 400) return;
+        last = key;
+        lastTime = now;
         MediaController player = MediaListener.player(c);
         if (player == null) return;
         if (turn == 1) player.getTransportControls().skipToNext(); else player.getTransportControls().skipToPrevious();

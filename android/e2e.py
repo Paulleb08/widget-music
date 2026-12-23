@@ -18,6 +18,7 @@ def shot(name):
 
 def fail(msg):
     shot("FAIL")
+    print("CARDS:", re.findall(r"(\S+) +\d+ +\d+ W ImageView: Unable to open content: content://local.musicwidget.swipe/(\S+)", sh("logcat -d"))[-60:])
     print("CRASHES:", sh("logcat -d -b crash")[-5000:])
     print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|AppWidgetService|fakemusic' | tail -60"))
     print("PLAYER:", player())
