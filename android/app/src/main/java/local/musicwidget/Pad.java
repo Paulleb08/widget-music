@@ -166,7 +166,10 @@ class Pad extends View {
     private void rest() {
         removeCallbacks(leave);
         if (motion != null) motion.cancel();
-        if (fading != null) fading.cancel();
+        ValueAnimator f = fading;
+        fading = null;
+        from = null;
+        if (f != null) f.cancel();
         if (gone != 0) face = MusicWidget.soft;
         gone = 0;
         arriving = false;
@@ -232,7 +235,7 @@ class Pad extends View {
 
     // The widget has been redrawn, or the face is back in its place: fades to what the widget shows now.
     void changed() {
-        if (!drawing || down || motion != null) return;
+        if (!drawing || down || motion != null || fading != null) return;  // called again at the end
         if (waiting && track.equals(MusicWidget.track)) return;  // see late
         waiting = false;
         removeCallbacks(late);
@@ -240,11 +243,16 @@ class Pad extends View {
             from = face;
             face = MusicWidget.face;
             info = MusicWidget.info(touch);
-            if (fading != null) fading.cancel();
             ValueAnimator a = fading = ValueAnimator.ofFloat(0, 1).setDuration(220);
             a.addUpdateListener(x -> { mix = (float) x.getAnimatedValue(); invalidate(); });
             a.addListener(new AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(Animator x) { if (fading == a) { fading = null; from = null; invalidate(); } }
+                @Override public void onAnimationEnd(Animator x) {
+                    if (fading != a) return;
+                    fading = null;
+                    from = null;
+                    invalidate();
+                    if (face != MusicWidget.face) changed();
+                }
             });
             mix = 0;
             a.start();

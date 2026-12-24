@@ -162,6 +162,9 @@ public class MediaListener extends NotificationListenerService
         if (n.getNotification().extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) buttons = n;
         toggled = 0;
         late();
+        // A second way to know: the session may have been missing when this service started.
+        if (followed == null) follow(player(this));
+        else MusicWidget.later(this);
     }
 
     @Override
