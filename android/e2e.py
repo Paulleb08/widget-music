@@ -25,17 +25,20 @@ def shot(name):
 
 def fail(msg):
     shot("FAIL")
+    print("SCREEN:", xml[:200], *re.findall(r"<node [^>]*>", xml), sep="\nNODE ")
     print("CRASHES:", sh("logcat -d -b crash")[-5000:])
     print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|AppWidgetService|fakemusic' | grep -v -E 'InfoDumper|CoreBack' | tail -80"))
     print("PLAYER:", player(), "PAD:", pad())
     sys.exit("FAIL: " + msg)
 
+xml = ""  # what find saw last
 def find(pattern):
     """Bounds of the first node on screen whose XML matches. Paused meanwhile: Android waits for a still screen, and the
     equalizer never is. Android also stops our gestures during this: see pad()."""
+    global xml
     was = player()[0] in PLAYING
     if was: music("pause"); time.sleep(1)
-    xml = sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml")
+    xml = sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1; cat /sdcard/u.xml")
     if was: music("play")
     for node in re.findall(r"<node [^>]*>", xml):
         if re.search(pattern, node):
@@ -105,7 +108,7 @@ def skip(dx, n, what, ms=200):
     wait(what + ": no pad", lambda: pad() == card); swipe(dx, 0, ms); track(n, what)
 
 # As on a phone with the published version: its widget on the Home Screen, then this version over it.
-sh("wm size 1080x2400; wm density 420; settings put global animator_duration_scale 1; settings put secure long_press_timeout 400"); time.sleep(5)
+sh("wm size 1080x2400; wm density 420; settings put global hide_error_dialogs 1; settings put global animator_duration_scale 1; settings put secure long_press_timeout 400"); time.sleep(5)
 sh(FAKE); time.sleep(2)
 music("pause")
 print(adb("install", "-r", "old.apk"), sh("dumpsys package local.musicwidget | grep versionCode"))
