@@ -40,6 +40,7 @@ class Pad extends View {
     private Bitmap face, behind, other;  // other: the other page
     private AnimatedVectorDrawable beats;  // the equalizer, on the cover page while the music plays
     private boolean info;                  // the face is the other page
+    private boolean arriving;              // the next track's face, over nothing
     private MediaController player;
     private VelocityTracker speed;
     private float downX, downY, moved;  // moved: how far the face is from its place
@@ -140,6 +141,7 @@ class Pad extends View {
         face = MusicWidget.face;
         behind = MusicWidget.behind;
         info = MusicWidget.info(touch);
+        arriving = false;
         if (axis == UPWARDS) other = Face.draw(touch, face.getWidth(), place.width(), player, !info);
         if ("nothing".equals(MusicWidget.style(touch)) && MusicWidget.playing(player)) {
             beats = (AnimatedVectorDrawable) touch.getDrawable(R.drawable.beats);
@@ -203,6 +205,7 @@ class Pad extends View {
         face = MusicWidget.face;
         moved = (other ? -gone : gone) * place.width();
         gone = 0;
+        arriving = other;
         slide(0, this::leave);
     }
 
@@ -248,7 +251,7 @@ class Pad extends View {
         }
         boolean next = gone != 0 ? gone < 0 : moved < 0;
         Paint ink = Face.paint(behind == null || "glass".equals(MusicWidget.style(touch)) ? 0xFFFFFFFF : touch.getColor(R.color.ink));
-        ink.setAlpha(Math.round(255 * far));
+        ink.setAlpha(arriving ? 0 : Math.round(255 * far));
         if (behind == null) {  // a see-through glass: the widget below shows anyway
             Face.skip(canvas, w / 2, h / 2, w * 0.2f, next, ink);
             return;

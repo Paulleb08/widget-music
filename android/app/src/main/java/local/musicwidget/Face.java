@@ -23,6 +23,7 @@ import android.media.session.PlaybackState;
 import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import java.util.Arrays;
 
 // Everything the widget shows, as pictures: the launcher and Touch then draw exactly the same thing.
 // Sizes are shares of the side, measured on photos of Nothing's own media widget.
@@ -49,7 +50,8 @@ final class Face {
     // What a dragged face uncovers. null: a glass that lets the real wallpaper through hides nothing.
     static Bitmap behind(Context c, int side, float width) {
         if (!"glass".equals(MusicWidget.style(c))) return plate(c, side);
-        return wall(c, side, width) == null ? null : glass(c, side, width, null);
+        Bitmap out = glass(c, side, width, null);
+        return bare[0] >>> 24 < 255 ? null : out;
     }
 
     private static Bitmap plate(Context c, int side) {
@@ -158,13 +160,25 @@ final class Face {
     private static Bitmap glass(Context c, int side, float width, Bitmap art) {
         int[] cover = art == null ? null : new int[side * side];
         if (art != null) scaled(frame(art, 0), side).getPixels(cover, 0, side, 0, 0, side, side);
-        double transparency = MusicWidget.prefs(c).getInt("clear", 100) / 100.0;
-        WallpaperColors colors = c.getSystemService(WallpaperManager.class).getWallpaperColors(WallpaperManager.FLAG_SYSTEM);  // free to read
+        SharedPreferences p = MusicWidget.prefs(c);
+        WallpaperManager wallpaper = c.getSystemService(WallpaperManager.class);
+        WallpaperColors colors = wallpaper.getWallpaperColors(WallpaperManager.FLAG_SYSTEM);  // free to read
         int tint = colors == null ? 0xFF808080 : colors.getPrimaryColor().toArgb();
+        // Slow to make, and the same from one track to the next.
+        String now = Arrays.asList(side, width, tint, p.getInt("clear", 100), p.getInt("page", 0), p.getFloat("left", 0), p.getFloat("top", 0),
+                Wallpaper.readable(c), wallpaper.getWallpaperId(WallpaperManager.FLAG_SYSTEM), Wallpaper.screen(c)).toString();
+        if (!now.equals(bareFor)) {
+            int[] wall = wall(c, side, width);
+            bare = Glass.bare(wall, tint, side, p.getInt("clear", 100) / 100.0);
+            bareFor = wall == null && Wallpaper.readable(c) ? null : now;  // perhaps not ready yet
+        }
         Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
-        out.setPixels(Glass.render(cover, wall(c, side, width), tint, side, transparency), 0, side, 0, 0, side, side);
+        out.setPixels(Glass.print(cover, bare, tint, side), 0, side, 0, 0, side, side);
         return out;
     }
+
+    private static int[] bare;
+    private static String bareFor;
 
     // shortcut: one place for all the widgets, the one Touch saw last. Keep one per widget if someone wants two in glass.
     private static int[] wall(Context c, int side, float width) {

@@ -1,70 +1,101 @@
 package local.musicwidget;
 
+import java.util.Arrays;
+
 // Liquid Glass on plain ARGB pixels, measured on Apple's own Photos widget in clear mode. The wallpaper stays sharp, evened
 // out and more vivid, and folds along the edges. The cover is printed in light, as opaque as it is bright: white, with some
 // of the color behind.
 final class Glass {
     static final float CORNER = Face.CORNER, MARGIN = 0.1f;  // shares of the side; wall reaches MARGIN past each edge, for the blur
 
-    // cover: side x side, or null for bare glass. wall: the wallpaper behind, (side + 2 margins) wide and high, or null if
-    // unknown: the real one then shows through, but cannot fold. tint: the wallpaper's main color.
+    // The glass alone. wall: the wallpaper behind, (side + 2 margins) wide and high, or null if unknown: the real one then
+    // shows through, but cannot fold. tint: the wallpaper's main color.
     // transparency 1: as Apple's. Lower, the wallpaper blurs and darkens behind the cover, down to its color alone.
-    static int[] render(int[] cover, int[] wall, int tint, int side, double transparency) {
-        int margin = margin(side), wide = side + 2 * margin;
-        double frost = 1 - transparency, dark = 1 - 0.45 * frost;
-        int[] clear = wall == null ? null : blur(blur(wall, wide, side / 200), wide, side / 200);
-        int[] frosted = wall == null || frost == 0 ? clear : blur(blur(wall, wide, side / 10), wide, side / 10);
+    static int[] bare(int[] wall, int tint, int side, double transparency) {
         int[] out = new int[side * side];
-        double radius = CORNER * side, half = side / 2.0, bezel = 0.14 * side, rim = Math.max(1, side / 300.0);
-        double[] p = new double[4], color = new double[3];  // red, green, blue, alpha, 0 to 1; how far each is from gray
-        for (int i = 0; i < 3; i++) color[i] = (tint >> 16 - 8 * i & 255) / 255.0;
-        double gray = luminance(color[0], color[1], color[2]);
-        for (int i = 0; i < 3; i++) color[i] -= gray;
+        double frost = 1 - transparency, dark = 1 - 0.45 * frost;
+        double[] p = new double[4], n = new double[3];  // red, green, blue, alpha, 0 to 1; see edge
+        if (wall == null) {  // the same evening out as below, by a gray that lets 0.68 of the wallpaper through
+            for (int i = 0; i < 3; i++) p[i] = 0.41 * transparency + (tint >> 16 - 8 * i & 255) / 255.0 * dark * frost;
+            p[3] = 0.32 + 0.68 * frost;
+            Arrays.fill(out, pack(p, 1));
+            return out;
+        }
+        int margin = margin(side), wide = side + 2 * margin;
+        int[] clear = blur(blur(wall, wide, side / 200), wide, side / 200);
+        int[] frosted = frost == 0 ? clear : blur(blur(wall, wide, side / 10), wide, side / 10);
+        double bezel = 0.14 * side;
+        p[3] = 1;
         for (int y = 0; y < side; y++) for (int x = 0; x < side; x++) {
-            double cx = x + 0.5 - half, cy = y + 0.5 - half;
-            double qx = Math.abs(cx) - (half - radius), qy = Math.abs(cy) - (half - radius);
-            double inside, nx, ny;  // distance to the edge, and the direction of the nearest edge
-            if (qx > 0 && qy > 0) {
-                double l = Math.hypot(qx, qy);
-                inside = radius - l; nx = qx / l; ny = qy / l;
-            } else {
-                inside = radius - Math.max(qx, qy);
-                // Turns smoothly from one side to the next along the diagonals, or the bend would show a crease.
-                double wx = Math.exp(6 * (qx - Math.max(qx, qy)) / radius), wy = Math.exp(6 * (qy - Math.max(qx, qy)) / radius);
-                double l = Math.hypot(wx, wy);
-                nx = wx / l; ny = wy / l;
+            edge(x, y, side, n);
+            double near = Math.min(1, Math.max(0, 1 - n[0] / bezel)), bend = 0.3 * side * (1 - Math.sqrt(1 - near * near));
+            double sx = x + margin - n[1] * bend, sy = y + margin - n[2] * bend;
+            for (int i = 0; i < 3; i++) {
+                p[i] = sample(clear, wide, sx, sy, i);
+                if (frost > 0) p[i] = p[i] * transparency + sample(frosted, wide, sx, sy, i) * frost;
             }
-            if (inside <= -0.5) continue;
-            nx *= Math.signum(cx); ny *= Math.signum(cy);
+            double l = luminance(p[0], p[1], p[2]);
+            for (int i = 0; i < 3; i++) p[i] = Math.min(1, Math.max(0, 0.13 + 0.68 * l + (p[i] - l) * 1.15)) * dark;
+            out[y * side + x] = pack(p, 1);
+        }
+        return out;
+    }
 
-            if (wall != null) {
-                double edge = Math.max(0, 1 - Math.max(0, inside) / bezel);
-                double bend = 0.3 * side * (1 - Math.sqrt(1 - edge * edge)), sx = x + margin - nx * bend, sy = y + margin - ny * bend;
-                for (int i = 0; i < 3; i++) p[i] = sample(clear, wide, sx, sy, i) * transparency + sample(frosted, wide, sx, sy, i) * frost;
-                double l = luminance(p[0], p[1], p[2]), even = 0.13 + 0.68 * l;
-                for (int i = 0; i < 3; i++) {
-                    color[i] = (p[i] - l) * 1.15;
-                    p[i] = Math.min(1, Math.max(0, even + color[i])) * dark;
-                }
-                p[3] = 1;
-            } else {  // the same evening out, by a gray that lets 0.68 of the wallpaper through
-                for (int i = 0; i < 3; i++) p[i] = 0.41 * transparency + (tint >> 16 - 8 * i & 255) / 255.0 * dark * frost;
-                p[3] = 0.32 + 0.68 * frost;
-            }
+    // The cover, side x side, on the bare glass, and light on the edges. cover: null for none.
+    static int[] print(int[] cover, int[] bare, int tint, int side) {
+        int[] out = new int[side * side];
+        double rim = Math.max(1, side / 300.0);
+        double[] p = new double[4], color = new double[4], n = new double[3];
+        for (int y = 0; y < side; y++) for (int x = 0; x < side; x++) {
+            edge(x, y, side, n);
+            double inside = n[0];
+            if (inside <= -0.5) continue;
+            int at = y * side + x;
+            unpack(bare[at], p);
             if (cover != null) {
-                int c = cover[y * side + x];
-                double light = luminance((c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0);
-                double a = light + p[3] * (1 - light), kept = Math.sqrt(1 - light) - (1 - light);
-                for (int i = 0; i < 3; i++) p[i] = Math.min(1, Math.max(0, (light + color[i] * kept + p[i] * p[3] * (1 - light)) / a));
+                unpack(cover[at], color);
+                double light = luminance(color[0], color[1], color[2]), a = light + p[3] * (1 - light);
+                unpack(p[3] < 1 ? tint : bare[at], color);
+                double gray = luminance(color[0], color[1], color[2]), kept = Math.sqrt(1 - light) - (1 - light);
+                for (int i = 0; i < 3; i++) p[i] = Math.min(1, Math.max(0, (light + (color[i] - gray) * kept + p[i] * p[3] * (1 - light)) / a));
                 p[3] = a;
             }
             // Light runs along the top and the bottom, shade along the sides.
-            over(p, 1, Math.exp(-Math.pow((inside - rim * 0.6) / rim, 2)) * (0.12 + 0.33 * ny * ny));
-            over(p, 0, Math.exp(-Math.pow(inside / (rim * 0.6), 2)) * 0.45 * nx * nx);
-            out[y * side + x] = (int) Math.round(255 * p[3] * Math.min(1, inside + 0.5)) << 24
-                    | (int) Math.round(255 * p[0]) << 16 | (int) Math.round(255 * p[1]) << 8 | (int) Math.round(255 * p[2]);
+            if (inside < 6 * rim) {
+                over(p, 1, Math.exp(-Math.pow((inside - rim * 0.6) / rim, 2)) * (0.12 + 0.33 * n[2] * n[2]));
+                over(p, 0, Math.exp(-Math.pow(inside / (rim * 0.6), 2)) * 0.45 * n[1] * n[1]);
+            }
+            out[at] = pack(p, Math.min(1, inside + 0.5));
         }
         return out;
+    }
+
+    // n: the distance from this pixel to the nearest edge of the rounded square, and that edge's direction.
+    private static void edge(int x, int y, int side, double[] n) {
+        double radius = CORNER * side, half = side / 2.0;
+        if (Math.min(Math.min(x, y), side - 1 - Math.max(x, y)) >= radius) {  // well inside: the edge no longer matters
+            n[0] = radius;
+            return;
+        }
+        double cx = x + 0.5 - half, cy = y + 0.5 - half;
+        double qx = Math.abs(cx) - (half - radius), qy = Math.abs(cy) - (half - radius), far = Math.max(qx, qy), nx = qx, ny = qy;
+        n[0] = radius - (qx > 0 && qy > 0 ? Math.hypot(qx, qy) : far);
+        if (qx <= 0 || qy <= 0) {  // turns smoothly from one side to the next along the diagonals, or the bend would show a crease
+            nx = Math.exp(6 * (qx - far) / radius);
+            ny = Math.exp(6 * (qy - far) / radius);
+        }
+        double l = Math.hypot(nx, ny);
+        n[1] = nx / l * Math.signum(cx);
+        n[2] = ny / l * Math.signum(cy);
+    }
+
+    private static void unpack(int c, double[] p) {
+        for (int i = 0; i < 4; i++) p[i] = (c >>> (i == 3 ? 24 : 16 - 8 * i) & 255) / 255.0;
+    }
+
+    private static int pack(double[] p, double cover) {
+        return (int) Math.round(255 * p[3] * cover) << 24
+                | (int) Math.round(255 * p[0]) << 16 | (int) Math.round(255 * p[1]) << 8 | (int) Math.round(255 * p[2]);
     }
 
     static int margin(int side) {

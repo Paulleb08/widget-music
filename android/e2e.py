@@ -193,7 +193,8 @@ def gestures():
     swipe(0, .7); time.sleep(2); wait("the cover did not come back", lambda: shows(BLUE))
     skip(.7, 1, "back"); track(1, "back")
 
-    # Only over the widget, only on the Home Screen.
+    # Only over the widget, only on the Home Screen. Paused: without a graphics card, the equalizer slows the whole emulator down.
+    music("pause")
     for what, go, back in (("the shade", "cmd statusbar expand-notifications", "cmd statusbar collapse"),
                            ("another app", "am start -W -a android.settings.SETTINGS", "input keyevent HOME"),
                            ("the app drawer", "input swipe 540 2100 540 700 200", "input keyevent HOME")):
@@ -278,7 +279,8 @@ def looks():
         seen = edge([im.getpixel((i, low))[0] for i in across]), edge([im.getpixel((right, i))[1] for i in down])
         print(f"GLASS {w}x{h} page {page}: wallpaper edges at {real}, in the glass at {seen}")
         if max(abs(real[0] - seen[0]), abs(real[1] - seen[1])) > 12: fail("the glass does not line up with the wallpaper")
-    skip(-.7, 2, "glass swipe"); time.sleep(1); shot("glass-blue")
+    skip(-.7, 2, "glass swipe"); im = shot("glass-blue")
+    if min(at(im, .53, .5)) > 240: fail("the arrows stay on the glass")
     style("Nothing"); wait("Nothing: wrong cover", lambda: shows(BLUE))
     # Apple Music closed: the note.
     sh("am force-stop com.apple.android.music"); time.sleep(4); im = shot("music-closed")
