@@ -13,10 +13,12 @@ import android.graphics.Path;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -30,7 +32,9 @@ import java.util.Set;
 public class Touch extends AccessibilityService {
     private static Touch on;
 
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private HandlerThread thread;
+    private Handler handler;  // on that thread
     private final Runnable look = this::look;
     private final List<Pad> pads = new ArrayList<>();
     private final Set<String> homes = new HashSet<>();
@@ -38,7 +42,8 @@ public class Touch extends AccessibilityService {
     private List<Rect> before = new ArrayList<>();
     private boolean home;
     private int rest;       // the widget's usual width: smaller, the launcher is arranging its pages
-    private long next, off;  // when look runs again; no pads before off
+    private volatile long next;  // when look runs again
+    private long off;  // no pads before this time
 
     private final BroadcastReceiver wake = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { soon(200); }
@@ -59,7 +64,7 @@ public class Touch extends AccessibilityService {
     static void resized() {
         if (on == null) return;
         on.rest = 0;
-        on.cards.clear();
+        on.handler.post(on.cards::clear);
         if (SystemClock.uptimeMillis() < on.off) on.off = SystemClock.uptimeMillis() + 6000;  // still arranging
         on.soon(300);
     }
@@ -67,6 +72,9 @@ public class Touch extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         on = this;
+        thread = new HandlerThread("look");
+        thread.start();
+        handler = new Handler(thread.getLooper());
         for (ResolveInfo r : getPackageManager().queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) homes.add(r.activityInfo.packageName);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
@@ -78,7 +86,8 @@ public class Touch extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         on = null;
-        handler.removeCallbacksAndMessages(null);
+        thread.quit();
+        main.removeCallbacksAndMessages(null);
         show(new ArrayList<>());
         unregisterReceiver(wake);
         return false;
@@ -110,24 +119,36 @@ public class Touch extends AccessibilityService {
         handler.postAtTime(look, at);
     }
 
+    // On its own thread: a busy launcher answers late, and the finger must not wait for it.
     private void look() {
         next = 0;
         List<Rect> seen = new ArrayList<>();
-        boolean was = home;
-        home = getSystemService(PowerManager.class).isInteractive() && find(seen);
-        if (home && !was) {  // back on the Home Screen: catch up, whatever the phone stopped meanwhile
+        boolean front = getSystemService(PowerManager.class).isInteractive() && find(seen);
+        main.post(() -> { if (on == this) looked(front, seen); });
+    }
+
+    private void looked(boolean front, List<Rect> seen) {
+        if (front && !home) {  // back on the Home Screen: catch up, whatever the phone stopped meanwhile
             MediaListener.wake(this);
             MusicWidget.refresh(this);
         }
+        home = front;
         List<Rect> still = new ArrayList<>(seen);
         still.retainAll(before);
-        before = seen;
         for (Rect r : still) rest = Math.max(rest, r.width());
         still.removeIf(r -> r.width() < rest * 0.97f);
+        // Gone only when missing twice in a row: between two windows, Android sometimes tells of none.
+        boolean unsure = false;
+        for (Pad p : pads) if (!seen.contains(p.place) && before.contains(p.place)) {
+            still.add(p.place);
+            unsure = true;
+        }
+        before = seen;
         if (SystemClock.uptimeMillis() < off) still.clear();
         show(still);
         if (!still.isEmpty()) MusicWidget.placed(this, still.get(0));
-        if (home) soon(still.size() < seen.size() ? 150 : 1000);  // some launchers tell nothing when they move
+        if (unsure || still.size() < seen.size()) soon(150);
+        else if (home) soon(1000);  // some launchers tell nothing when they move
     }
 
     // Whether the Home Screen is in front, and our widgets fully visible on it.
@@ -167,12 +188,15 @@ public class Touch extends AccessibilityService {
     private void show(List<Rect> places) {
         for (Pad p : new ArrayList<>(pads)) {
             if (!places.contains(p.place) && !p.busy()) {
+                Log.i("MusicWidget", "touch area off " + p.place);
                 p.remove();
                 pads.remove(p);
             }
         }
         for (Rect r : places) {
-            if (pads.stream().noneMatch(p -> Rect.intersects(p.place, r))) pads.add(new Pad(this, r));
+            if (pads.stream().anyMatch(p -> Rect.intersects(p.place, r))) continue;
+            Log.i("MusicWidget", "touch area on " + r);
+            pads.add(new Pad(this, r));
         }
     }
 
@@ -182,7 +206,7 @@ public class Touch extends AccessibilityService {
         show(new ArrayList<>());
         Path at = new Path();
         at.moveTo(x, y);
-        handler.postDelayed(() -> dispatchGesture(new GestureDescription.Builder()
+        main.postDelayed(() -> dispatchGesture(new GestureDescription.Builder()
                 .addStroke(new GestureDescription.StrokeDescription(at, 0, 900)).build(), null, null), 150);
         soon(10100);
     }

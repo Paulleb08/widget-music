@@ -27,7 +27,7 @@ def fail(msg):
     shot("FAIL")
     print("SCREEN:", xml[:200], *re.findall(r"<node [^>]*>", xml), sep="\nNODE ")
     print("CRASHES:", sh("logcat -d -b crash")[-5000:])
-    print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|AppWidgetService|fakemusic' | grep -v -E 'InfoDumper|CoreBack' | tail -80"))
+    print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|fakemusic' | grep -v -E 'InfoDumper|CoreBack|AppsFilter|AppWidgetService|WindowManager|ImeTracker|ActivityThread' | tail -80"))
     print("SERVICE:", sh("dumpsys accessibility | grep -A3 -i -E 'bound services|enabled services|crashed'")[:1500], sh("dumpsys window windows | grep -i musicwidget")[:800])
     print("PLAYER:", player(), "PAD:", pad())
     sys.exit("FAIL: " + msg)
@@ -224,12 +224,14 @@ def gestures():
     if slow: fail("; ".join(slow))
 
 def settings():
-    """The settings, scrolled down."""
+    """The settings, scrolled down. Paused: Android waits for a still screen to tell what is on it."""
+    music("pause")
     sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2); sh("input swipe 50 1900 50 500 400; input swipe 50 1900 50 500 400"); time.sleep(1)
+def home(what): wait(what + ": widget lost", home_widget, 40); music("play"); time.sleep(1)
 def style(name, shot_name=None):
     settings(); tap(wait(f"no {name} switch", lambda: find(f'text="{name}"'))); time.sleep(2)
     if shot_name: shot(shot_name)
-    wait(f"{name}: widget lost", home_widget, 40)
+    home(name)
 def edge(px):
     """Where these pixels go from dark to light, clear of the rim."""
     n = len(px); mid = px[n // 6:-n // 6]; half = (min(mid) + max(mid)) / 2
@@ -251,7 +253,7 @@ def looks():
         tap(wait("Android does not ask for the photos", lambda: find('text="Allow all"'))); time.sleep(2)
     settings()
     if not find(id("transparency")) or find(id("wallpaper")): fail("access given, still asked")
-    wait("glass: widget lost", home_widget, 40); time.sleep(2); shot("glass")
+    home("glass"); time.sleep(2); shot("glass")
     # The glass must show what is really behind it: two edges of the wallpaper go straight through the widget.
     b = card
     for w, h in ((1080, 2400), (2160, 2400)):
@@ -263,7 +265,7 @@ def looks():
             if time.time() > end: fail(f"wallpaper {w}x{h}: the page is asked {w <= 1080}")
             print("WALLPAPER NOT READ YET"); sh("input keyevent HOME"); time.sleep(3); settings()
         if w > 1080: tap(find(id(f"page{page + 1}"))); time.sleep(2); shot("glass-page")
-        wait("wallpaper: widget lost", home_widget, 40); time.sleep(3); im = shot(f"glass-wallpaper-{w}")
+        home("wallpaper"); time.sleep(3); im = shot(f"glass-wallpaper-{w}")
         across, down = range(b[0], b[2]), range(b[1], b[3])
         low, right = b[1] + (b[3] - b[1]) * 3 // 4, b[0] + (b[2] - b[0]) * 3 // 4
         real = edge([im.getpixel((i, b[1] - 20))[0] for i in across]), edge([im.getpixel((b[0] - 20, i))[1] for i in down])

@@ -12,6 +12,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.media.session.MediaController;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -76,6 +77,8 @@ class Pad extends View {
     @Override
     @SuppressLint("ClickableViewAccessibility")
     public boolean onTouchEvent(MotionEvent e) {
+        // The timer may run before the events of a quicker finger are read.
+        if (held && e.getEventTime() - e.getDownTime() < ViewConfiguration.getLongPressTimeout()) held = false;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (drawing) finish();  // a second swipe need not wait for the first one's animation
@@ -147,6 +150,7 @@ class Pad extends View {
         if (axis != SIDEWAYS && axis != UPWARDS) return;
         // Far enough, or quick enough the same way.
         boolean go = lifted && (Math.abs(moved) > place.width() * 0.3f || Math.abs(v) > 400 * dp && v * moved > 0);
+        Log.i("MusicWidget", "swipe " + axis + " by " + moved + " at " + v + ": " + go);
         int to = moved < 0 ? -1 : 1;
         if (!go) slide(0, this::finish);
         else if (axis == UPWARDS) {
