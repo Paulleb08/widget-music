@@ -40,6 +40,9 @@ def find(pattern):
     if was: music("pause"); time.sleep(1)
     xml = sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1; cat /sdcard/u.xml")
     if was: music("play")
+    if "t responding" in xml:  # the emulator's launcher, busy at first
+        x, y = middle([int(n) for n in re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]', xml).groups()])
+        sh(f"input tap {x} {y}"); return
     for node in re.findall(r"<node [^>]*>", xml):
         if re.search(pattern, node):
             return [int(n) for n in re.findall(r"\d+", re.search(r'bounds="([^"]*)"', node)[1])]
@@ -119,7 +122,7 @@ def app():
 def offer():
     button = app()
     if button: tap(button); time.sleep(3); return find(r'(?i)text="Add (to home screen|automatically|widget)?"|text="Add"')
-tap(wait("the launcher did not offer to add the widget", offer, 60)); time.sleep(3)
+tap(wait("the launcher did not offer to add the widget", offer, 120)); time.sleep(3)
 wait("the old widget is not on the Home Screen", lambda: home_widget(lambda: find(id("card")), 1), 40); shot("old-version")
 print(adb("install", "-r", APK), sh("dumpsys package local.musicwidget | grep versionCode")); time.sleep(4)
 wait("updated: widget lost", lambda: home_widget(lambda: find(id("card")), 1), 40)
@@ -133,9 +136,9 @@ print("TAP WORKS WITHOUT GESTURES")
 
 sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2); shot("app-steps")
 if not find(id("gestures")): fail("the app does not offer the gestures")
-sh("settings put secure enabled_accessibility_services local.musicwidget/local.musicwidget.Touch; settings put secure accessibility_enabled 1"); time.sleep(2)
-found = find(id("card")), find(id("gestures"))
-if found[1]: fail("gestures given, still asked")
+sh("settings put secure enabled_accessibility_services local.musicwidget/local.musicwidget.Touch; settings put secure accessibility_enabled 1"); sh("input keyevent HOME"); time.sleep(2)
+sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2)
+if find(id("gestures")): fail("gestures given, still asked")
 real = card; wait("no pad on the Home Screen", home_widget, 40)
 print("PAD:", card, "WIDGET:", real)
 if max(abs(a - b) for a, b in zip(card, real)) > 2: fail("the pad is not over the widget")
@@ -157,7 +160,7 @@ def gestures():
         im = shot("finger-" + name)
         stays, uncovered = (.02 if dx < 0 else .98, .3), (.98 if dx < 0 else .02, .3)
         if dx and not near(at(im, *stays), RED): fail(name + ": the cover is not under the finger")
-        if near(at(im, *uncovered) if dx else at(im, .3, .95), RED): fail(name + ": the cover did not move")
+        if near(at(im, *uncovered) if dx else at(im, .7, .95), RED): fail(name + ": the cover did not move")
         sh("; ".join(f"input motionevent {a} {int(x + dx * w * s)} {int(y + dy * w * s)}" for a, s in (("MOVE", .5), ("MOVE", 0), ("UP", 0)))); time.sleep(1)
         track(1, name + " and back"); wait("did not come back", lambda: shows(RED))
     sh("settings put secure long_press_timeout 400"); time.sleep(1)
@@ -194,7 +197,7 @@ def gestures():
     # A long press is still the launcher's.
     sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(3); shot("long-press")
     if pad(): fail("the pad is in the way after a long press")
-    if not find(r"resize|(?i)text=\"(Remove|Widget settings|Reconfigure)"): fail("a long press did not reach the launcher")
+    if not find(r'(?i)resize|text="(Remove|Widget settings|Reconfigure)"'): fail("a long press did not reach the launcher")
     sh("input keyevent HOME"); time.sleep(11); wait("no pad after a long press", home_widget, 40)
     track(1, "long press")
     print("GESTURES WORK")
@@ -221,7 +224,7 @@ def gestures():
 
 def settings():
     """The settings, scrolled down."""
-    sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2); sh("input swipe 50 1900 50 500 400"); time.sleep(1)
+    sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2); sh("input swipe 50 1900 50 500 400; input swipe 50 1900 50 500 400"); time.sleep(1)
 def style(name, shot_name=None):
     settings(); tap(wait(f"no {name} switch", lambda: find(f'text="{name}"'))); time.sleep(2)
     if shot_name: shot(shot_name)
