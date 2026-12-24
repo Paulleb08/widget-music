@@ -41,7 +41,7 @@ public class SettingsActivity extends Activity {
         ((RadioGroup) findViewById(R.id.style)).check(
                 style.equals("color") ? R.id.color : style.equals("glass") ? R.id.glass : R.id.nothing);
         transparencyRow.setVisibility(glass.isChecked() ? View.VISIBLE : View.GONE);
-        transparency.setProgress(p.getInt("transparency", 50));
+        transparency.setProgress(p.getInt("clear", 100));
         percent.setText(transparency.getProgress() + " %");
 
         ((RadioGroup) findViewById(R.id.style)).setOnCheckedChangeListener((group, id) -> {
@@ -52,7 +52,7 @@ public class SettingsActivity extends Activity {
         transparency.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 percent.setText(value + " %");
-                p.edit().putInt("transparency", value).apply();
+                p.edit().putInt("clear", value).apply();
                 changed();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}

@@ -1,5 +1,7 @@
 package local.musicwidget;
 
+import android.app.WallpaperColors;
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -156,9 +158,11 @@ final class Face {
     private static Bitmap glass(Context c, int side, float width, Bitmap art) {
         int[] cover = art == null ? null : new int[side * side];
         if (art != null) scaled(frame(art, 0), side).getPixels(cover, 0, side, 0, 0, side, side);
-        double transparency = MusicWidget.prefs(c).getInt("transparency", 50) / 100.0;
+        double transparency = MusicWidget.prefs(c).getInt("clear", 100) / 100.0;
+        WallpaperColors colors = c.getSystemService(WallpaperManager.class).getWallpaperColors(WallpaperManager.FLAG_SYSTEM);  // free to read
+        int tint = colors == null ? 0xFF808080 : colors.getPrimaryColor().toArgb();
         Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
-        out.setPixels(Glass.render(cover, wall(c, side, width), side, transparency), 0, side, 0, 0, side, side);
+        out.setPixels(Glass.render(cover, wall(c, side, width), tint, side, transparency), 0, side, 0, 0, side, side);
         return out;
     }
 

@@ -1,21 +1,25 @@
 package local.musicwidget;
 
-// Liquid Glass on plain ARGB pixels: a thick pane with rounded edges. Its edge is clear and bends what lies behind, a
-// little more for blue than for red, and light runs along it. The cover, in its own colors, lies inside and melts into the edge.
+// Liquid Glass on plain ARGB pixels, measured on Apple's own Photos widget in clear mode. The wallpaper stays sharp, evened
+// out and more vivid, and folds along the edges. The cover is printed in light, as opaque as it is bright: white, with some
+// of the color behind.
 final class Glass {
-    static final float CORNER = 0.16f, MARGIN = 0.1f;  // shares of the side; wall reaches MARGIN past each edge, for the blur
+    static final float CORNER = Face.CORNER, MARGIN = 0.1f;  // shares of the side; wall reaches MARGIN past each edge, for the blur
 
-    // cover: side x side, or null for bare glass. wall: the wallpaper behind, (side + 2 margins) wide and high, or null if unknown: the edge then
-    // bends the cover's own colors, and lets the real wallpaper through.
-    // transparency 0: the cover hides the wallpaper; 1: it is a faint print on clear glass.
-    static int[] render(int[] cover, int[] wall, int side, double transparency) {
-        int margin = wall == null ? 0 : margin(side), wide = side + 2 * margin;
-        int[] back = wall == null ? cover : wall;
-        int[] frosted = back == null ? null : blur(blur(back, wide, side / 18), wide, side / 18);
-        int[] clear = wall == null ? frosted : blur(back, wide, Math.max(1, side / 200));
+    // cover: side x side, or null for bare glass. wall: the wallpaper behind, (side + 2 margins) wide and high, or null if
+    // unknown: the real one then shows through, but cannot fold. tint: the wallpaper's main color.
+    // transparency 1: as Apple's. Lower, the wallpaper blurs and darkens behind the cover, down to its color alone.
+    static int[] render(int[] cover, int[] wall, int tint, int side, double transparency) {
+        int margin = margin(side), wide = side + 2 * margin;
+        double frost = 1 - transparency, dark = 1 - 0.45 * frost;
+        int[] clear = wall == null ? null : blur(blur(wall, wide, side / 200), wide, side / 200);
+        int[] frosted = wall == null || frost == 0 ? clear : blur(blur(wall, wide, side / 10), wide, side / 10);
         int[] out = new int[side * side];
-        double radius = CORNER * side, half = side / 2.0, bezel = 0.15 * side, rim = Math.max(1, side / 230.0);
-        double[] p = new double[4], q = new double[4];  // red, green, blue, alpha, 0 to 1
+        double radius = CORNER * side, half = side / 2.0, bezel = 0.14 * side, rim = Math.max(1, side / 300.0);
+        double[] p = new double[4], color = new double[3];  // red, green, blue, alpha, 0 to 1; how far each is from gray
+        for (int i = 0; i < 3; i++) color[i] = (tint >> 16 - 8 * i & 255) / 255.0;
+        double gray = luminance(color[0], color[1], color[2]);
+        for (int i = 0; i < 3; i++) color[i] -= gray;
         for (int y = 0; y < side; y++) for (int x = 0; x < side; x++) {
             double cx = x + 0.5 - half, cy = y + 0.5 - half;
             double qx = Math.abs(cx) - (half - radius), qy = Math.abs(cy) - (half - radius);
@@ -33,29 +37,30 @@ final class Glass {
             if (inside <= -0.5) continue;
             nx *= Math.signum(cx); ny *= Math.signum(cy);
 
-            double edge = Math.max(0, 1 - Math.max(0, inside) / bezel);
-            double bend = 0.24 * side * (1 - Math.sqrt(1 - edge * edge));
-            double frost = smooth((inside / side - 0.03) / 0.06) * (1 - 0.8 * transparency * transparency);
-            for (int i = 0; i < 3; i++) {
-                if (back == null) { p[i] = 1; continue; }
-                double far = bend * (0.93 + 0.07 * i), sx = x + margin - nx * far, sy = y + margin - ny * far;
-                p[i] = sample(clear, wide, sx, sy, i) * (1 - frost) + sample(frosted, wide, sx, sy, i) * frost;
+            if (wall != null) {
+                double edge = Math.max(0, 1 - Math.max(0, inside) / bezel);
+                double bend = 0.3 * side * (1 - Math.sqrt(1 - edge * edge)), sx = x + margin - nx * bend, sy = y + margin - ny * bend;
+                for (int i = 0; i < 3; i++) p[i] = sample(clear, wide, sx, sy, i) * transparency + sample(frosted, wide, sx, sy, i) * frost;
+                double l = luminance(p[0], p[1], p[2]), even = 0.13 + 0.68 * l;
+                for (int i = 0; i < 3; i++) {
+                    color[i] = (p[i] - l) * 1.15;
+                    p[i] = Math.min(1, Math.max(0, even + color[i])) * dark;
+                }
+                p[3] = 1;
+            } else {  // the same evening out, by a gray that lets 0.68 of the wallpaper through
+                for (int i = 0; i < 3; i++) p[i] = 0.41 * transparency + (tint >> 16 - 8 * i & 255) / 255.0 * dark * frost;
+                p[3] = 0.32 + 0.68 * frost;
             }
-            double l = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
-            for (int i = 0; i < 3; i++) p[i] = Math.min(1, Math.max(0, l + (p[i] - l) * 1.3));
-            p[3] = wall != null ? 1 : back == null ? 0 : 0.2 * (1 - transparency) + 0.35 * edge;
-            over(p, 1, 0.07);
-
-            double print = cover == null ? 0 : smooth((inside / side - 0.03) / 0.03) * (1 - 0.82 * transparency);
-            if (print > 0) for (int i = 0; i < 3; i++) q[i] = sample(cover, side, x - nx * bend * 0.6, y - ny * bend * 0.6, i);
-            double a = print + p[3] * (1 - print);
-            for (int i = 0; i < 3; i++) p[i] = (q[i] * print + p[i] * p[3] * (1 - print)) / a;
-            p[3] = a;
-
-            double lit = -(nx + ny) / Math.sqrt(2), facing = Math.pow(Math.abs(lit), 1.6);  // the light comes from the top left, and out by the bottom right
-            over(p, 1, 0.32 * Math.pow(edge, 3) * (0.2 + 0.8 * facing));
-            over(p, 0, 0.22 * Math.exp(-Math.pow((inside - 3.5 * rim) / (1.6 * rim), 2)));  // a hairline of shade, or the rim is lost on white
-            over(p, 1, Math.exp(-Math.pow((inside - rim) / rim, 2)) * (0.25 + 0.7 * facing));
+            if (cover != null) {
+                int c = cover[y * side + x];
+                double light = luminance((c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0);
+                double a = light + p[3] * (1 - light), kept = Math.sqrt(1 - light) - (1 - light);
+                for (int i = 0; i < 3; i++) p[i] = Math.min(1, Math.max(0, (light + color[i] * kept + p[i] * p[3] * (1 - light)) / a));
+                p[3] = a;
+            }
+            // Light runs along the top and the bottom, shade along the sides.
+            over(p, 1, Math.exp(-Math.pow((inside - rim * 0.6) / rim, 2)) * (0.12 + 0.33 * ny * ny));
+            over(p, 0, Math.exp(-Math.pow(inside / (rim * 0.6), 2)) * 0.45 * nx * nx);
             out[y * side + x] = (int) Math.round(255 * p[3] * Math.min(1, inside + 0.5)) << 24
                     | (int) Math.round(255 * p[0]) << 16 | (int) Math.round(255 * p[1]) << 8 | (int) Math.round(255 * p[2]);
         }
@@ -66,10 +71,8 @@ final class Glass {
         return (int) (side * MARGIN);
     }
 
-    // From 0 to 1, without corners.
-    private static double smooth(double v) {
-        v = Math.min(1, Math.max(0, v));
-        return v * v * (3 - 2 * v);
+    private static double luminance(double r, double g, double b) {
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
 
     // Lays a gray over the pixel.

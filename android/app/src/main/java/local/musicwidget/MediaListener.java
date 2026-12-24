@@ -28,7 +28,8 @@ public class MediaListener extends NotificationListenerService
     static final int PREVIOUS = 0, TOGGLE = 1, NEXT = 2;
     private static final String[] NAMES = {"(?i).*(prev|préc).*", "(?i)(pause|play|lire|lecture|reprendre|mettre en pause)\\b.*", "(?i).*(next|suivant).*"};
     private static MediaListener on;
-    private static int waiting = -1;  // pressed while this service was not running
+    private static int waiting = -1;  // pressed while this service was not running, or the notification not up to date
+    private static long toggled;      // when, until the notification follows
     private static long asked;
     private MediaController followed;
     private boolean playing;
@@ -87,6 +88,12 @@ public class MediaListener extends NotificationListenerService
     }
 
     private static void send(Context c, int what) {
+        long since = SystemClock.elapsedRealtime() - toggled;
+        if (what == TOGGLE && toggled != 0 && since < 1000) {  // its button still says "pause" after a pause
+            waiting = waiting == TOGGLE ? -1 : TOGGLE;  // twice more changes nothing
+            new Handler(Looper.getMainLooper()).postDelayed(MediaListener::late, 1000 - since);
+            return;
+        }
         waiting = -1;
         StatusBarNotification[] all = on == null ? null : on.getActiveNotifications();
         if (all != null) for (StatusBarNotification n : all) {
@@ -99,6 +106,7 @@ public class MediaListener extends NotificationListenerService
             if (button < 0 || actions[button].actionIntent == null) continue;
             try {
                 actions[button].actionIntent.send();
+                if (what == TOGGLE) toggled = SystemClock.elapsedRealtime();
                 return;
             } catch (PendingIntent.CanceledException e) {
                 Log.w("MusicWidget", "button gone", e);
@@ -139,7 +147,21 @@ public class MediaListener extends NotificationListenerService
         sessions.addOnActiveSessionsChangedListener(this, me);
         getSystemService(WallpaperManager.class).addOnColorsChangedListener(wallpaper, clock);
         follow(player(this));
-        if (waiting >= 0) send(this, waiting);
+        late();
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification n) {
+        if (!MusicWidget.APPLE_MUSIC.equals(n.getPackageName())) return;
+        toggled = 0;
+        late();
+    }
+
+    private static void late() {
+        if (on == null || waiting < 0) return;
+        int what = waiting;
+        waiting = -1;
+        send(on, what);
     }
 
     @Override
