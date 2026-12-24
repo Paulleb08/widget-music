@@ -17,6 +17,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.util.Log;
 import android.util.TypedValue;
 import android.widget.RemoteViews;
 
@@ -107,6 +108,7 @@ public class MusicWidget extends AppWidgetProvider {
             if (Looper.myLooper() == Looper.getMainLooper()) tell.run();
             else main.post(tell);
         }
+        Log.i("MusicWidget", "drawn " + now + (playing(player) ? ", playing" : ", still") + (Face.loading ? ", no cover yet" : ""));
         if (Face.loading) later(c, "no cover", Face.WAIT);
     }
 

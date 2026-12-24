@@ -22,7 +22,7 @@ import java.io.IOException;
 public class FakeMusic extends Service {
     private static final int[] COVERS = {0xFFE53935, 0xFF1E88E5, 0xFF43A047};
     private MediaSession session;
-    private int track;
+    private int track, slow = 1;
     private final Handler late = new Handler(Looper.getMainLooper());
 
     @Override
@@ -35,9 +35,10 @@ public class FakeMusic extends Service {
         state(PlaybackState.STATE_PLAYING);
     }
 
-    // --es do play, pause, next or previous. --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
+    // --es do play, pause, next or previous. --ei slow 3: takes 3 times longer to tell a new track. --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) slow = intent.getIntExtra("slow", slow);
         String to = intent == null ? null : intent.getStringExtra("do");
         if (to != null) switch (to) {
             case "next": play((track + 1) % 3); break;
@@ -62,8 +63,8 @@ public class FakeMusic extends Service {
     private void play(int n) {
         track = n;
         late.removeCallbacksAndMessages(null);
-        late.postDelayed(() -> tell(n, false), 500);
-        late.postDelayed(() -> tell(n, true), 1100);
+        late.postDelayed(() -> tell(n, false), 500 * slow);
+        late.postDelayed(() -> tell(n, true), 1100 * slow);
         state(PlaybackState.STATE_PLAYING);
     }
 

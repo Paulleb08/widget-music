@@ -28,6 +28,8 @@ def fail(msg):
     print("SCREEN:", xml[:200], *re.findall(r"<node [^>]*>", xml), sep="\nNODE ")
     print("CRASHES:", sh("logcat -d -b crash")[-5000:])
     print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|fakemusic' | grep -v -E 'InfoDumper|CoreBack|AppsFilter|AppWidgetService|WindowManager|ImeTracker|ActivityThread' | tail -80"))
+    print("APP:", sh("logcat -d -s MusicWidget AndroidRuntime | tail -60"), sh("dumpsys activity processes local.musicwidget | grep -i -E 'proc|froz|adj' | head -30"))
+    print("THREADS:", sh("su 0 debuggerd -b $(pidof local.musicwidget)")[:9000])
     print("SERVICE:", sh("dumpsys accessibility | grep -A3 -i -E 'bound services|enabled services|crashed'")[:1500], sh("dumpsys window windows | grep -i musicwidget")[:800])
     print("PLAYER:", player(), "PAD:", pad())
     sys.exit("FAIL: " + msg)
@@ -136,7 +138,10 @@ dots = [[at(im, .077 + .036 * i, .914 - .036 * k)[1] for i in range(4) for k in 
 between = sum(110 < g < 215 for d in dots for g in d); changes = sum(a != b for a, b in zip(dots, dots[1:]))
 print(f"EQUALIZER: {changes} changes in 8 pictures, {between} dots half lit")
 if changes < 5 or between < 4: fail(f"the equalizer is not smooth: {dots}")
-tap(card); wait("without gestures, a tap did not pause", paused, 8)
+def dance(): a, b, c = (screen().crop((card[0], card[1] + (card[3] - card[1]) * 3 // 4, card[0] + (card[2] - card[0]) // 4, card[3])).tobytes() for _ in range(3)); return a != b or b != c
+for i in range(5):
+    tap(card); wait("without gestures, a tap did not pause", paused, 8); wait(f"{i}: paused, the widget does not follow", lambda: not dance(), 8)
+    if i < 4: tap(card); wait("without gestures, a tap did not play", playing, 8); wait(f"{i}: playing, the widget does not follow", dance, 8)
 print("TAP WORKS WITHOUT GESTURES")
 
 sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2); shot("app-steps")
@@ -155,12 +160,13 @@ def gestures():
     x, y = middle(card); w = card[2] - card[0]
     sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", paused, 8); tap(card); wait("no play", playing, 8)
     # The next card comes at once: neither the empty plate nor the gray note while the player is still silent.
-    wait("no pad", lambda: pad() == card); swipe(-.7); seen = [screen() for _ in range(6)]
+    sh(f"{FAKE} --ei slow 3"); wait("no pad", lambda: pad() == card); swipe(-.7); seen = [screen() for _ in range(6)]
     looks = [at(im, .5, .8) for im in seen]; print("AFTER A SWIPE:", looks)
     for i, im in enumerate(seen): im.crop(card).save(f"e2e-swipe-{i}.png")
     if sum(min(p) > 225 for p in looks) > 1: fail("an empty plate after a swipe")
     if any(max(p) < 75 and max(p) - min(p) < 12 for p in looks): fail("a gray note after a swipe")
-    track(2, "left"); wait("the new cover does not show", lambda: shows(BLUE)); shot("blue")
+    if not any(near(p, RED) for p in looks[1:]): fail("the next card did not wait for its cover")
+    track(2, "left"); sh(f"{FAKE} --ei slow 1"); wait("the new cover does not show", lambda: shows(BLUE)); shot("blue")
     skip(.7, 1, "right"); wait("the old cover does not show", lambda: shows(RED))
     swipe(-.15, 0, 400); track(1, "a small move")
 
