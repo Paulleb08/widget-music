@@ -220,7 +220,8 @@ def gestures():
     kill = lambda: sh("kill -9 $(pidof local.musicwidget)")
     kill(); tap(card); wait("killed, without gestures: a tap did nothing", playing, 8)
     sh("settings put secure enabled_accessibility_services local.musicwidget/local.musicwidget.Touch; settings put secure accessibility_enabled 1")
-    wait("no pad", pad); kill(); start = time.time(); wait("killed: the pad did not come back", lambda: pad() == card, 60)
+    wait("no pad", pad); kill(); start = time.time(); time.sleep(1)  # the dead app's pad may still be listed
+    wait("killed: the pad did not come back", lambda: pad() == card, 60)
     print(f"KILLED, BACK IN {time.time() - start:.1f} s"); time.sleep(1); skip(-.7, 2, "killed"); wait("killed: the cover does not follow", lambda: shows(BLUE))
     sh("am crash com.google.android.apps.nexuslauncher; kill -9 $(pidof com.google.android.apps.nexuslauncher)"); time.sleep(6)
     wait("launcher restarted: widget lost", home_widget, 40); track(2, "launcher restarted")
