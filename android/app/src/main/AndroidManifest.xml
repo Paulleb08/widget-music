@@ -5,8 +5,15 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <!-- Android 13 to 15 want this one too. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" android:maxSdkVersion="35" tools:ignore="SelectedPhotoAccess" />
+    <!-- Asked from the settings, so that the phone does not stop following the music. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <queries>
         <package android:name="com.apple.android.music" />
+        <package android:name="com.miui.securitycenter" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
     <application
         android:label="@string/app_name"
@@ -30,12 +37,22 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
-        <!-- Open to the launcher, which cannot be named: it reads nothing, and knows only the current cards. -->
-        <provider
-            android:name=".Swipe"
-            android:authorities="local.musicwidget.swipe"
+        <activity
+            android:name=".Tap"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <service
+            android:name=".Touch"
             android:exported="true"
-            tools:ignore="ExportedContentProvider" />
+            android:label="@string/touch_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/touch" />
+        </service>
         <service
             android:name=".MediaListener"
             android:exported="true"

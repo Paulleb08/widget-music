@@ -62,18 +62,21 @@ En Liquid Glass, la pochette est dessinée comme dans le widget Photos d'Apple :
 
 ## Android (Android 12 ou plus récent)
 
-Le même widget pour l'écran d'accueil Android : le morceau en cours dans Apple Music, en direct. Trois styles : **Nothing** (par défaut, comme le widget musique des téléphones Nothing : petite cover, gros bouton pause, titre, artiste et progression, en clair ou en sombre selon le téléphone), **Liquid Glass** et **Coloré** (la cover seule).
+Le même widget pour l'écran d'accueil Android : le morceau en cours dans Apple Music, en direct. Trois styles : **Nothing** (par défaut, comme le widget musique des téléphones Nothing : la cover en grand, et une deuxième page avec titre, artiste et progression), **Liquid Glass** et **Coloré** (la cover seule).
 
 1. Sur le téléphone, télécharge l'APK : https://github.com/Paulleb08/widget-music/releases/download/android-latest/MusicWidget.apk
 2. Ouvre le fichier téléchargé et autorise l'installation (« Autoriser cette source » pour ton navigateur).
 3. Ouvre l'app **Music Widget** → **Autoriser l'accès aux notifications** → active **Music Widget**.
    Si Android refuse (« paramètre restreint ») : Paramètres → Applications → Music Widget → ⋮ en haut à droite → **Autoriser les paramètres restreints**, puis recommence.
-4. Dans l'app, touche **Ajouter à l'écran d'accueil** et confirme : le widget se place tout seul (taille modifiable).
+4. Dans l'app, touche **Activer le glissement** → **Music Widget : gestes** (parfois sous « Applications téléchargées ») → active. Cette autorisation « Accessibilité » sert à poser une zone tactile sur le widget : Android ne laisse pas un widget normal suivre le doigt. L'app cherche seulement son widget sur l'écran d'accueil, n'enregistre rien et n'a pas accès à Internet.
+5. Touche **Ne pas couper l'app en arrière-plan** et, sur Xiaomi, **Activer le démarrage automatique** : sinon le téléphone fige le widget.
+6. Touche **Ajouter à l'écran d'accueil** et confirme : le widget se place tout seul (taille modifiable).
    Rien ne se passe (Xiaomi/HyperOS) ? Infos de l'app → Autres autorisations → active **Raccourcis sur l'écran d'accueil**, ou ajoute-le à la main : appui long sur l'écran d'accueil → Widgets → Music Widget.
 
-Utilisation, comme sur Nothing : touche le widget pour mettre en pause ou relancer, glisse à gauche pour le morceau suivant, à droite pour le précédent.
+Utilisation, comme sur Nothing : touche le widget pour mettre en pause ou relancer, glisse à gauche pour le morceau suivant, à droite pour le précédent, vers le haut ou le bas pour passer de la cover aux infos.
+Pour déplacer ou supprimer le widget : appuie longtemps dessus jusqu'à la vibration, relâche, puis déplace-le (les gestes se mettent en pause 10 secondes).
 Réglages (style, transparence) : ouvre l'app **Music Widget**.
-Liquid Glass : touche **Autoriser le fond d'écran** dans l'app pour que le verre floute et déforme ton vrai fond d'écran (pas possible avec un fond d'écran animé). Android demande pour cela « l'accès à tous les fichiers », et jusqu'à Android 15 l'accès à toutes les photos en plus ; l'app ne lit que le fond d'écran et n'a pas accès à Internet. Après avoir déplacé le widget, touche-le une fois pour que le verre se recale. Si ton fond d'écran glisse d'une page à l'autre, choisis aussi dans l'app la page où est le widget.
+Liquid Glass : touche **Autoriser le fond d'écran** dans l'app pour que le verre floute et déforme ton vrai fond d'écran (pas possible avec un fond d'écran animé). Android demande pour cela « l'accès à tous les fichiers », et jusqu'à Android 15 l'accès à toutes les photos en plus ; l'app ne lit que le fond d'écran et n'a pas accès à Internet. Le verre se recale tout seul quand tu déplaces le widget (sans le glissement activé, touche-le une fois). Si ton fond d'écran glisse d'une page à l'autre, choisis aussi dans l'app la page où est le widget.
 Sans musique en cours, toucher le widget ouvre Apple Music.
 
 Mettre à jour : retélécharge l'APK et installe-le par-dessus, les réglages sont gardés.

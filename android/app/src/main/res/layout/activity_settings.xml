@@ -75,6 +75,71 @@
             android:textSize="17sp" />
 
         <LinearLayout
+            android:id="@+id/gestures_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <Button
+                android:id="@+id/gestures"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/pill_dark"
+                android:stateListAnimator="@null"
+                android:text="Activer le glissement"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="17sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="Pour glisser sur le widget, l'app utilise l'autorisation « Accessibilité » : elle cherche son widget sur l'écran d'accueil et pose une zone tactile dessus. Elle n'enregistre rien et n'a pas accès à Internet. Sans elle, l'appui pour la pause marche quand même."
+                android:textColor="#FF8E8E93"
+                android:textSize="13sp" />
+
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/restricted"
+            android:layout_width="match_parent"
+            android:minHeight="56dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/pill_dark"
+            android:stateListAnimator="@null"
+            android:text="Android refuse ? Infos de l'app → ⋮"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="17sp" />
+
+        <Button
+            android:id="@+id/battery"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/pill_dark"
+            android:stateListAnimator="@null"
+            android:text="Ne pas couper l'app en arrière-plan"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="17sp" />
+
+        <Button
+            android:id="@+id/autostart"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/pill_dark"
+            android:stateListAnimator="@null"
+            android:text="Xiaomi : activer le démarrage automatique"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="17sp" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
@@ -268,7 +333,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:gravity="center"
-            android:text="Sur le widget : touche pour mettre en pause ou relancer, glisse à gauche ou à droite pour changer de morceau."
+            android:text="Sur le widget : touche pour mettre en pause ou relancer, glisse à gauche ou à droite pour changer de morceau, vers le haut pour voir le titre (style Nothing)."
             android:textColor="#FF8E8E93"
             android:textSize="13sp" />
     </LinearLayout>

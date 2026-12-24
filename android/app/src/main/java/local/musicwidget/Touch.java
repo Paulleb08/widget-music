@@ -1,0 +1,172 @@
+package local.musicwidget;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
+import android.graphics.Path;
+import android.graphics.Point;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+// Android tells a widget about taps only, and launchers keep the swipes. So this puts a Pad over each widget on the
+// Home Screen, which feels the finger. It looks at the Home Screen only, for our own widget only.
+public class Touch extends AccessibilityService {
+    private static Touch on;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable look = this::look;
+    private final List<Pad> pads = new ArrayList<>();
+    private final Set<String> homes = new HashSet<>();
+    private List<Rect> before = new ArrayList<>();
+    private boolean home;
+    private int rest;       // the widget's usual width: smaller, the launcher is arranging its pages
+    private long next, off;  // when look runs again; no pads before off
+
+    private final BroadcastReceiver wake = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { soon(200); }
+    };
+
+    static boolean enabled(Context c) {
+        String all = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (all == null) return false;
+        ComponentName me = new ComponentName(c, Touch.class);
+        for (String one : all.split(":")) if (me.equals(ComponentName.unflattenFromString(one))) return true;
+        return false;
+    }
+
+    static void changed() {
+        if (on != null) for (Pad p : on.pads) p.changed();
+    }
+
+    static void resized() {
+        if (on == null) return;
+        on.rest = 0;
+        if (SystemClock.uptimeMillis() < on.off) on.off = SystemClock.uptimeMillis() + 6000;  // still arranging
+        on.soon(300);
+    }
+
+    @Override
+    protected void onServiceConnected() {
+        on = this;
+        for (ResolveInfo r : getPackageManager().queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) homes.add(r.activityInfo.packageName);
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(wake, f);
+        soon(0);
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        on = null;
+        handler.removeCallbacksAndMessages(null);
+        show(new ArrayList<>());
+        unregisterReceiver(wake);
+        return false;
+    }
+
+    @Override public void onInterrupt() {}
+
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        show(new ArrayList<>());
+        resized();
+        MusicWidget.refresh(this);  // also when dark mode comes or goes
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        int type = e.getEventType();
+        boolean window = type == AccessibilityEvent.TYPE_WINDOWS_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+        if (window || e.getPackageName() != null && homes.contains(e.getPackageName().toString())) {
+            soon(type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ? 250 : 100);  // the equalizer alone changes 4 times a second
+        }
+    }
+
+    private void soon(int ms) {
+        long at = SystemClock.uptimeMillis() + ms;
+        if (next > SystemClock.uptimeMillis() && next <= at) return;  // already planned
+        next = at;
+        handler.removeCallbacks(look);
+        handler.postAtTime(look, at);
+    }
+
+    private void look() {
+        next = 0;
+        List<Rect> seen = new ArrayList<>();
+        boolean was = home;
+        home = getSystemService(PowerManager.class).isInteractive() && find(seen);
+        if (home && !was) {  // back on the Home Screen: catch up, whatever the phone stopped meanwhile
+            MediaListener.wake(this);
+            MusicWidget.refresh(this);
+        }
+        List<Rect> still = new ArrayList<>(seen);
+        still.retainAll(before);
+        before = seen;
+        for (Rect r : still) rest = Math.max(rest, r.width());
+        still.removeIf(r -> r.width() < rest * 0.97f);
+        if (SystemClock.uptimeMillis() < off) still.clear();
+        show(still);
+        if (!still.isEmpty()) MusicWidget.placed(this, still.get(0));
+        if (home) soon(still.size() < seen.size() ? 150 : 1000);  // some launchers tell nothing when they move
+    }
+
+    // Whether the Home Screen is in front, and our widgets fully visible on it.
+    private boolean find(List<Rect> seen) {
+        Point screen = Wallpaper.screen(this);
+        boolean front = false;
+        for (AccessibilityWindowInfo w : getWindows()) {
+            if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || !w.isFocused()) continue;
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root == null || root.getPackageName() == null || !homes.contains(root.getPackageName().toString())) continue;
+            front = true;
+            for (AccessibilityNodeInfo card : root.findAccessibilityNodeInfosByViewId("local.musicwidget:id/card")) {
+                Rect r = new Rect();
+                card.getBoundsInScreen(r);
+                if (card.isVisibleToUser() && !r.isEmpty() && Math.abs(r.width() - r.height()) <= 0.04f * r.width()
+                        && new Rect(0, 0, screen.x, screen.y).contains(r)) seen.add(r);
+            }
+        }
+        return front;
+    }
+
+    private void show(List<Rect> places) {
+        for (Pad p : new ArrayList<>(pads)) {
+            if (!places.contains(p.place) && !p.busy()) {
+                p.remove();
+                pads.remove(p);
+            }
+        }
+        for (Rect r : places) {
+            if (pads.stream().noneMatch(p -> Rect.intersects(p.place, r))) pads.add(new Pad(this, r));
+        }
+    }
+
+    // A long press is for the launcher, to move or remove the widget: steps aside and presses again in its place.
+    void press(float x, float y) {
+        off = SystemClock.uptimeMillis() + 10000;
+        show(new ArrayList<>());
+        Path at = new Path();
+        at.moveTo(x, y);
+        handler.postDelayed(() -> dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(at, 0, 900)).build(), null, null), 150);
+        soon(10100);
+    }
+}

@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Nothing style: black on a light card, white on a dark one in dark mode (values-night). -->
 <resources>
-    <color name="card">#C7F2F2F2</color>
+    <color name="plate">#FFF1EFF0</color>
     <color name="ink">#FF1A1A1A</color>
-    <color name="ink_soft">#A6000000</color>
-    <color name="track">#33000000</color>
+    <color name="track">#1F000000</color>
 </resources>

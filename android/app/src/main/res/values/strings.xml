@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Music Widget</string>
     <string name="widget_description">La pochette du morceau en cours dans Apple Music</string>
+    <string name="touch_label">Music Widget : gestes</string>
+    <string name="touch_description">Permet de glisser sur le widget pour changer de morceau. L\'app cherche seulement son propre widget sur l\'écran d\'accueil : elle n\'enregistre rien et n\'a pas accès à Internet.</string>
 </resources>

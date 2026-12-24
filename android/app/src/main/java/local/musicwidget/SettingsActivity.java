@@ -3,12 +3,14 @@ package local.musicwidget;
 import android.Manifest;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -18,8 +20,12 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 // The app: a live preview of the widget, a button that puts it on the Home Screen, access to Apple Music,
-// style and Liquid Glass transparency. Opened from the app icon, the widget's gear and when a widget is added.
+// the other permissions the widget needs, style and transparency. Opened from the app icon and when a widget is added.
 public class SettingsActivity extends Activity {
+    // Xiaomi stops apps for good unless they are allowed here. Nothing tells whether it is done.
+    private static final Intent AUTOSTART = new Intent().setClassName("com.miui.securitycenter",
+            "com.miui.permcenter.autostart.AutoStartManagementActivity");
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,6 +61,16 @@ public class SettingsActivity extends Activity {
 
         findViewById(R.id.access).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        findViewById(R.id.gestures).setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        findViewById(R.id.restricted).setOnClickListener(v -> open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
+        findViewById(R.id.battery).setOnClickListener(v -> open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS));
+        findViewById(R.id.autostart).setOnClickListener(v -> {
+            try {
+                startActivity(AUTOSTART);
+            } catch (ActivityNotFoundException | SecurityException e) {  // moved in another HyperOS version
+                open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            }
+        });
 
         findViewById(R.id.wallpaper).setOnClickListener(v -> {
             if (Environment.isExternalStorageManager()) requestPermissions(new String[] {Manifest.permission.READ_MEDIA_IMAGES}, 1);
@@ -105,6 +121,13 @@ public class SettingsActivity extends Activity {
         ((TextView) findViewById(R.id.status)).setText(granted
                 ? "Connecté à Apple Music" : "Autorise l'accès pour voir la cover en direct");
         findViewById(R.id.access).setVisibility(granted ? View.GONE : View.VISIBLE);
+        boolean gestures = Touch.enabled(this);
+        findViewById(R.id.gestures_row).setVisibility(gestures ? View.GONE : View.VISIBLE);
+        findViewById(R.id.restricted).setVisibility(granted && gestures ? View.GONE : View.VISIBLE);
+        boolean free = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+        findViewById(R.id.battery).setVisibility(free ? View.GONE : View.VISIBLE);
+        boolean xiaomi = getPackageManager().resolveActivity(AUTOSTART, 0) != null;
+        findViewById(R.id.autostart).setVisibility(xiaomi ? View.VISIBLE : View.GONE);
         findViewById(R.id.wallpaper_row).setVisibility(Wallpaper.readable(this) ? View.GONE : View.VISIBLE);
         findViewById(R.id.page_row).setVisibility(Wallpaper.slides(this) ? View.VISIBLE : View.GONE);
         changed();
@@ -115,6 +138,6 @@ public class SettingsActivity extends Activity {
         MusicWidget.refresh(this);
         FrameLayout preview = findViewById(R.id.preview);
         preview.removeAllViews();
-        preview.addView(MusicWidget.render(this, 0, 220).apply(this, preview));
+        preview.addView(MusicWidget.render(this, 220).apply(this, preview));
     }
 }

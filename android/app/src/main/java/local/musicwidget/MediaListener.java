@@ -4,12 +4,15 @@ import android.app.NotificationManager;
 import android.app.WallpaperManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
 import java.util.List;
 
@@ -18,6 +21,7 @@ import java.util.List;
 public class MediaListener extends NotificationListenerService
         implements MediaSessionManager.OnActiveSessionsChangedListener {
     private static boolean connected;
+    private static long asked;
     private MediaController followed;
     private boolean playing;
 
@@ -31,14 +35,13 @@ public class MediaListener extends NotificationListenerService
         @Override public void onSessionDestroyed() { follow(null); }
     };
 
-    // While the music plays, the Nothing style's progress bar moves every 10 seconds: Android redraws the
-    // whole widget for it, and a swipe starting at that instant can be lost to the launcher.
+    // While the music plays, the progress bar of Nothing's second page moves.
     private final Handler clock = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!playing) return;
-            MusicWidget.progress(MediaListener.this, followed);
-            clock.postDelayed(this, 10000);
+            if (MusicWidget.info(MediaListener.this) && getSystemService(PowerManager.class).isInteractive()) MusicWidget.refresh(MediaListener.this);
+            clock.postDelayed(this, 5000);
         }
     };
 
@@ -66,7 +69,9 @@ public class MediaListener extends NotificationListenerService
 
     // Asks Android to start this service again if it was killed, or the widget would stop following the music.
     static void wake(Context c) {
-        if (!connected && granted(c)) requestRebind(new ComponentName(c, MediaListener.class));
+        if (connected || !granted(c) || asked != 0 && SystemClock.elapsedRealtime() - asked < 30000) return;
+        asked = SystemClock.elapsedRealtime();
+        requestRebind(new ComponentName(c, MediaListener.class));
     }
 
     @Override
@@ -88,6 +93,11 @@ public class MediaListener extends NotificationListenerService
     }
 
     @Override
+    public void onConfigurationChanged(Configuration now) {
+        MusicWidget.refresh(this);  // dark mode
+    }
+
+    @Override
     public void onActiveSessionsChanged(List<MediaController> controllers) {
         follow(player(this));
     }
@@ -99,6 +109,6 @@ public class MediaListener extends NotificationListenerService
         if (next != null) next.registerCallback(callback);
         MusicWidget.refresh(this);
         clock.removeCallbacks(tick);
-        clock.postDelayed(tick, 10000);
+        clock.postDelayed(tick, 5000);
     }
 }

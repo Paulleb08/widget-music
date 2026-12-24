@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The cover alone: a square image with its own rounded corners, in the middle of whatever cell the launcher gives.
-     MusicWidget.render sets the sizes. -->
+<!-- A square picture in the middle of whatever cell the launcher gives, and Nothing's little equalizer over it.
+     MusicWidget.render sets the sizes; Touch finds the widget by the name "card". -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -14,22 +14,28 @@
         android:contentDescription="@string/app_name">
 
         <ImageView
-            android:id="@+id/cover"
+            android:id="@+id/face"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:scaleType="fitCenter"
             android:src="@drawable/widget_preview"
-            android:contentDescription="Pochette" />
+            android:importantForAccessibility="no" />
 
-        <ImageView
-            android:id="@+id/playpause"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_gravity="center"
-            android:src="@drawable/nothing_play"
-            android:visibility="gone"
-            android:contentDescription="En pause" />
-
-        <include layout="@layout/swipe" />
+        <!-- Turns by itself in the launcher: no update needed. -->
+        <ViewFlipper
+            android:id="@+id/beats"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="bottom|start"
+            android:autoStart="true"
+            android:flipInterval="220"
+            android:importantForAccessibility="noHideDescendants"
+            android:visibility="gone">
+            <ImageView android:id="@+id/beat0" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/beat1" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/beat2" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/beat3" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/beat4" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+        </ViewFlipper>
     </FrameLayout>
 </FrameLayout>
