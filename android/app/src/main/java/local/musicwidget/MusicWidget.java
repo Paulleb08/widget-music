@@ -15,7 +15,6 @@ import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.os.Bundle;
 import android.util.TypedValue;
-import android.view.View;
 import android.widget.RemoteViews;
 
 // The Home Screen widget: one picture (Face) and one tap (Tap), which every launcher can show. Touch adds the swipes.
@@ -107,14 +106,15 @@ public class MusicWidget extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         size(v, R.id.card, side);
         v.setImageViewBitmap(R.id.face, drawn);
-        boolean beats = playing(player) && "nothing".equals(style(c)) && !info(c);
-        v.setViewVisibility(R.id.beats, beats ? View.VISIBLE : View.GONE);
-        if (beats) {
+        v.removeAllViews(R.id.beats);
+        if (playing(player) && "nothing".equals(style(c)) && !info(c)) {
+            RemoteViews beats = new RemoteViews(c.getPackageName(), R.layout.beats);
             size(v, R.id.beats, side * Face.BEAT_SIZE);
             v.setViewLayoutMargin(R.id.beats, RemoteViews.MARGIN_START, side * Face.BEAT_AT, TypedValue.COMPLEX_UNIT_DIP);
             v.setViewLayoutMargin(R.id.beats, RemoteViews.MARGIN_BOTTOM, side * Face.BEAT_AT, TypedValue.COMPLEX_UNIT_DIP);
             int[] frames = {R.id.beat0, R.id.beat1, R.id.beat2, R.id.beat3, R.id.beat4};
-            for (int i = 0; i < frames.length; i++) v.setImageViewBitmap(frames[i], Face.beat(px, Face.BEATS[i]));
+            for (int i = 0; i < frames.length; i++) beats.setImageViewBitmap(frames[i], Face.beat(px, Face.BEATS[i]));
+            v.addView(R.id.beats, beats);
         }
         // An activity, not a broadcast: phones that keep apps from running in the background (Xiaomi) block those.
         // Mutable: the launcher adds the widget's place on the screen.

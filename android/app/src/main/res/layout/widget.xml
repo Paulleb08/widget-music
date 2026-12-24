@@ -21,21 +21,12 @@
             android:src="@drawable/widget_preview"
             android:importantForAccessibility="no" />
 
-        <!-- Turns by itself in the launcher: no update needed. -->
-        <ViewFlipper
+        <!-- Holds beats.xml while the music plays. -->
+        <FrameLayout
             android:id="@+id/beats"
             android:layout_width="32dp"
             android:layout_height="32dp"
             android:layout_gravity="bottom|start"
-            android:autoStart="true"
-            android:flipInterval="220"
-            android:importantForAccessibility="noHideDescendants"
-            android:visibility="gone">
-            <ImageView android:id="@+id/beat0" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
-            <ImageView android:id="@+id/beat1" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
-            <ImageView android:id="@+id/beat2" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
-            <ImageView android:id="@+id/beat3" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
-            <ImageView android:id="@+id/beat4" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
-        </ViewFlipper>
+            android:importantForAccessibility="noHideDescendants" />
     </FrameLayout>
 </FrameLayout>

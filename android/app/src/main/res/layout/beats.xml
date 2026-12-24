@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing's equalizer. Turns by itself in the launcher, even hidden: MusicWidget adds it only while the music plays. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:autoStart="true"
+    android:flipInterval="220">
+    <ImageView android:id="@+id/beat0" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/beat1" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/beat2" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/beat3" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/beat4" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+</ViewFlipper>

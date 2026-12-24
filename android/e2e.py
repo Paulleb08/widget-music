@@ -112,10 +112,14 @@ sh("wm size 1080x2400; wm density 420; settings put global hide_error_dialogs 1;
 sh(FAKE); time.sleep(2)
 music("pause")
 print(adb("install", "-r", "old.apk"), sh("dumpsys package local.musicwidget | grep versionCode"))
-sh("cmd notification allow_listener local.musicwidget/local.musicwidget.MediaListener")
-def app(): sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2); return find('text="Ajouter')
-tap(wait("no add button", app, 40))  # another app of the emulator may cover it at first
-tap(wait("the launcher did not offer to add the widget", lambda: find(r'(?i)text="Add (to home screen|automatically|widget)?"|text="Add"'))); time.sleep(3)
+def app():
+    """The app on screen, and its add button. Again if needed: the emulator is busy at first."""
+    sh("cmd notification allow_listener local.musicwidget/local.musicwidget.MediaListener; am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2)
+    return find('text="Ajouter')
+def offer():
+    button = app()
+    if button: tap(button); time.sleep(3); return find(r'(?i)text="Add (to home screen|automatically|widget)?"|text="Add"')
+tap(wait("the launcher did not offer to add the widget", offer, 60)); time.sleep(3)
 wait("the old widget is not on the Home Screen", lambda: home_widget(lambda: find(id("card")), 1), 40); shot("old-version")
 print(adb("install", "-r", APK), sh("dumpsys package local.musicwidget | grep versionCode")); time.sleep(4)
 wait("updated: widget lost", lambda: home_widget(lambda: find(id("card")), 1), 40)
