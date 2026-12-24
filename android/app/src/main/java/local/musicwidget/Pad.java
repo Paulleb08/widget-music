@@ -93,30 +93,33 @@ class Pad extends View {
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout());
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (!down || held) return true;
-                speed.addMovement(e);
-                float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                if (axis == NONE && Math.hypot(dx, dy) > slop) {
-                    removeCallbacks(hold);
-                    axis = player == null || MusicWidget.face == null ? IGNORED : Math.abs(dx) > Math.abs(dy) ? SIDEWAYS
-                            : "nothing".equals(MusicWidget.style(touch)) ? UPWARDS : IGNORED;
-                    if (axis != IGNORED) start();
-                }
-                if (axis == SIDEWAYS || axis == UPWARDS) move(Math.max(-place.width(), Math.min(place.width(), axis == SIDEWAYS ? dx : dy)));
+                if (down && !held) drag(e);
                 return true;
             case MotionEvent.ACTION_UP:
                 if (!down) return true;
-                speed.addMovement(e);
-                end(true);
+                if (!held) drag(e);  // on a busy phone, the only event that tells how far the finger went
+                end(e);
                 if (held) touch.press(e.getRawX(), e.getRawY());
                 else if (axis == NONE) tap(e.getX() / getWidth(), e.getY() / getHeight());
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                if (down) end(false);
+                if (down) end(null);
                 return true;
             default:
                 return true;
         }
+    }
+
+    private void drag(MotionEvent e) {
+        speed.addMovement(e);
+        float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+        if (axis == NONE && Math.hypot(dx, dy) > slop) {
+            removeCallbacks(hold);
+            axis = player == null || MusicWidget.face == null ? IGNORED : Math.abs(dx) > Math.abs(dy) ? SIDEWAYS
+                    : "nothing".equals(MusicWidget.style(touch)) ? UPWARDS : IGNORED;
+            if (axis != IGNORED) start();
+        }
+        if (axis == SIDEWAYS || axis == UPWARDS) move(Math.max(-place.width(), Math.min(place.width(), axis == SIDEWAYS ? dx : dy)));
     }
 
     private void hold() {
@@ -141,7 +144,8 @@ class Pad extends View {
         invalidate();
     }
 
-    private void end(boolean lifted) {
+    // up: null when Android took the finger away.
+    private void end(MotionEvent up) {
         down = false;
         removeCallbacks(hold);
         speed.computeCurrentVelocity(1000);
@@ -149,7 +153,8 @@ class Pad extends View {
         speed.recycle();
         if (axis != SIDEWAYS && axis != UPWARDS) return;
         // Far enough, or quick enough the same way.
-        boolean go = lifted && (Math.abs(moved) > place.width() * 0.3f || Math.abs(v) > 400 * dp && v * moved > 0);
+        if (up != null && v == 0) v = moved * 1000 / Math.max(1, up.getEventTime() - up.getDownTime());  // too few events to tell
+        boolean go = up != null && (Math.abs(moved) > place.width() * 0.3f || Math.abs(v) > 400 * dp && v * moved > 0);
         Log.i("MusicWidget", "swipe " + axis + " by " + moved + " at " + v + ": " + go);
         int to = moved < 0 ? -1 : 1;
         if (!go) slide(0, this::finish);
