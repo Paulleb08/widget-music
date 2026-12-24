@@ -198,9 +198,15 @@ def gestures():
     for what, go, back in (("the shade", "cmd statusbar expand-notifications", "cmd statusbar collapse"),
                            ("another app", "am start -W -a android.settings.SETTINGS", "input keyevent HOME"),
                            ("the app drawer", "input swipe 540 2100 540 700 200", "input keyevent HOME")):
-        sh(go); start = time.time(); wait(what + ": the pad stays over it", lambda: not pad(), 4); print(f"PAD GONE, {what}: {time.time() - start:.1f} s")
+        sh(go)
+        for _ in range(4):  # a busy launcher misses the swipe: the light drawer must be over the dark wallpaper
+            if what != "the app drawer" or (time.sleep(1.5) or sum(screen().getpixel((540, 1300)))) > 300: break
+            sh(go)
+        else: fail("the app drawer does not open")
+        start = time.time(); wait(what + ": the pad stays over it", lambda: not pad(), 4); print(f"PAD GONE, {what}: {time.time() - start:.1f} s")
         time.sleep(1); sh(back); wait(what + ": no pad when back", lambda: pad() == card, 8)
     # A long press is still the launcher's.
+    wait("no pad before the long press", home_widget, 40)
     sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(3); shot("long-press")
     if pad(): fail("the pad is in the way after a long press")
     if not find(r'(?i)resize|widget settings|reconfigure|text="Remove"'): fail("a long press did not reach the launcher")
