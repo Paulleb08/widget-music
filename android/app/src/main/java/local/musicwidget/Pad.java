@@ -103,6 +103,7 @@ class Pad extends View {
             case MotionEvent.ACTION_UP:
                 if (!down) return true;
                 if (!held) drag(e);  // on a busy phone, the only event that tells how far the finger went
+                if (axis == NONE && e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()) held = true;  // or read too late
                 end(e);
                 if (held) touch.press(e.getRawX(), e.getRawY());
                 else if (axis == NONE) tap(e.getX() / getWidth(), e.getY() / getHeight());
