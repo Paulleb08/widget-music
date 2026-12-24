@@ -31,11 +31,12 @@ public class MediaListener extends NotificationListenerService
     private static int waiting = -1;  // pressed while this service was not running, or the notification not up to date
     private static long toggled;      // when, until the notification follows
     private static long asked;
+    private static StatusBarNotification buttons;  // Apple Music's notification: asking Android for it takes a while
     private MediaController followed;
     private boolean playing;
 
     private final MediaController.Callback callback = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata metadata) { MusicWidget.refresh(MediaListener.this); }
+        @Override public void onMetadataChanged(MediaMetadata metadata) { MusicWidget.later(MediaListener.this); }
         // Also called for every position update: only play and pause change the widget.
         @Override public void onPlaybackStateChanged(PlaybackState state) {
             if (MusicWidget.playing(followed) == playing) return;
@@ -49,15 +50,15 @@ public class MediaListener extends NotificationListenerService
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!playing) return;
-            if (MusicWidget.info(MediaListener.this) && getSystemService(PowerManager.class).isInteractive()) MusicWidget.refresh(MediaListener.this);
+            if (MusicWidget.info(MediaListener.this) && getSystemService(PowerManager.class).isInteractive()) MusicWidget.later(MediaListener.this);
             clock.postDelayed(this, 5000);
         }
     };
 
     private final WallpaperManager.OnColorsChangedListener wallpaper = (colors, which) -> {
         if (!"glass".equals(MusicWidget.style(this))) return;
-        MusicWidget.refresh(this);
-        clock.postDelayed(() -> MusicWidget.refresh(this), 4000);  // Android may still be saving the new one
+        MusicWidget.later(this);
+        clock.postDelayed(() -> MusicWidget.later(this), 4000);  // Android may still be saving the new one
     };
 
     static boolean granted(Context c) {
@@ -95,7 +96,7 @@ public class MediaListener extends NotificationListenerService
             return;
         }
         waiting = -1;
-        StatusBarNotification[] all = on == null ? null : on.getActiveNotifications();
+        StatusBarNotification[] all = on == null ? null : buttons != null ? new StatusBarNotification[] {buttons} : on.getActiveNotifications();
         if (all != null) for (StatusBarNotification n : all) {
             Notification.Action[] actions = n.getNotification().actions;
             if (!MusicWidget.APPLE_MUSIC.equals(n.getPackageName()) || actions == null) continue;
@@ -110,6 +111,11 @@ public class MediaListener extends NotificationListenerService
                 return;
             } catch (PendingIntent.CanceledException e) {
                 Log.w("MusicWidget", "button gone", e);
+                if (n == buttons) {
+                    buttons = null;
+                    send(c, what);
+                    return;
+                }
             }
         }
         // No such button: a session that does listen, or else Apple Music itself.
@@ -153,8 +159,14 @@ public class MediaListener extends NotificationListenerService
     @Override
     public void onNotificationPosted(StatusBarNotification n) {
         if (!MusicWidget.APPLE_MUSIC.equals(n.getPackageName())) return;
+        if (n.getNotification().extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) buttons = n;
         toggled = 0;
         late();
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification n) {
+        if (buttons != null && buttons.getKey().equals(n.getKey())) buttons = null;
     }
 
     private static void late() {
@@ -167,6 +179,7 @@ public class MediaListener extends NotificationListenerService
     @Override
     public void onListenerDisconnected() {
         on = null;
+        buttons = null;
         getSystemService(WallpaperManager.class).removeOnColorsChangedListener(wallpaper);
         getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(this);
         follow(null);
@@ -174,7 +187,7 @@ public class MediaListener extends NotificationListenerService
 
     @Override
     public void onConfigurationChanged(Configuration now) {
-        MusicWidget.refresh(this);  // dark mode
+        MusicWidget.later(this);  // dark mode
     }
 
     @Override
@@ -187,7 +200,7 @@ public class MediaListener extends NotificationListenerService
         followed = next;
         playing = MusicWidget.playing(next);
         if (next != null) next.registerCallback(callback);
-        MusicWidget.refresh(this);
+        MusicWidget.later(this);
         clock.removeCallbacks(tick);
         clock.postDelayed(tick, 5000);
     }

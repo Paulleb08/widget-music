@@ -14,6 +14,9 @@ import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.widget.RemoteViews;
 
@@ -21,8 +24,16 @@ import android.widget.RemoteViews;
 public class MusicWidget extends AppWidgetProvider {
     static final String APPLE_MUSIC = "com.apple.android.music";
     // What the widget shows now, for Touch to move under the finger.
-    static Bitmap face, behind;
+    static Bitmap face, behind, soft;
     static String track = "";
+
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final Handler work;
+    static {
+        HandlerThread t = new HandlerThread("draw");
+        t.start();
+        work = new Handler(t.getLooper());
+    }
 
     // "nothing", "glass" or "color".
     static String style(Context c) {
@@ -61,23 +72,42 @@ public class MusicWidget extends AppWidgetProvider {
         return s != null && s.isActive();  // playing, or loading the next track
     }
 
+    // refresh, away from the thread that follows the finger. Several at once make one.
+    static void later(Context c) {
+        later(c, "now", 0);
+    }
+
+    private static void later(Context c, String what, int ms) {
+        Context app = c.getApplicationContext();
+        work.removeCallbacksAndMessages(what);
+        work.postDelayed(() -> refresh(app), what, ms);
+    }
+
     // Redraws every widget from the current player state and settings.
-    static void refresh(Context c) {
+    static synchronized void refresh(Context c) {
+        MediaController player = MediaListener.player(c);
+        MediaMetadata m = player == null ? null : player.getMetadata();
+        String now = m == null ? "" : m.getString(MediaMetadata.METADATA_KEY_TITLE) + "/" + m.getString(MediaMetadata.METADATA_KEY_ARTIST);
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         for (int id : manager.getAppWidgetIds(new ComponentName(c, MusicWidget.class))) {
             Bundle size = manager.getAppWidgetOptions(id);  // in portrait: the smallest width, the largest height
             int side = Math.min(size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
                     size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT));
             if (side <= 0) side = 170;  // the launcher has not said yet
-            RemoteViews v = render(c, side);
-            face = drawn;
-            behind = Face.behind(c, face.getWidth(), pixels(c, side));
-            manager.updateAppWidget(id, v);
+            manager.updateAppWidget(id, render(c, side));
+            Bitmap shown = drawn, under = Face.behind(c, shown.getWidth(), pixels(c, side)),
+                    blurred = Face.soft(c, shown.getWidth(), pixels(c, side), player, info(c));
+            Runnable tell = () -> {
+                face = shown;
+                behind = under;
+                soft = blurred;
+                track = now;
+                Touch.changed();
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) tell.run();
+            else main.post(tell);
         }
-        MediaController player = MediaListener.player(c);
-        MediaMetadata m = player == null ? null : player.getMetadata();
-        track = m == null ? "" : m.getString(MediaMetadata.METADATA_KEY_TITLE) + "/" + m.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        Touch.changed();
+        if (Face.loading) later(c, "no cover", Face.WAIT);
     }
 
     // Liquid Glass shows the part of the wallpaper that is behind the widget.
@@ -87,7 +117,7 @@ public class MusicWidget extends AppWidgetProvider {
         SharedPreferences p = prefs(c);
         if (Math.abs(left - p.getFloat("left", -1)) < 0.002f && Math.abs(top - p.getFloat("top", -1)) < 0.002f) return;
         p.edit().putFloat("left", left).putFloat("top", top).apply();
-        if ("glass".equals(style(c))) refresh(c);
+        if ("glass".equals(style(c))) later(c);
     }
 
     private static Bitmap drawn;
@@ -97,7 +127,7 @@ public class MusicWidget extends AppWidgetProvider {
     }
 
     // side: the widget's square, in dp.
-    static RemoteViews render(Context c, int side) {
+    static synchronized RemoteViews render(Context c, int side) {
         MediaController player = MediaListener.player(c);
         float width = pixels(c, side);
         int px = Math.min(640, Math.round(width));  // Android caps the memory of a widget's pictures

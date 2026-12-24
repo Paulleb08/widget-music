@@ -14,6 +14,7 @@ import android.graphics.RectF;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.Drawable;
 import android.media.session.MediaController;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -22,6 +23,7 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 
 // Lies over one widget, invisible until a finger moves: tap to pause or play, swipe left or right to change track,
 // the cover following the finger, and up or down for Nothing's other page.
@@ -35,18 +37,24 @@ class Pad extends View {
     private final Path round = new Path();
     private final float slop, dp;
     private final Runnable hold = this::hold;
-    private final Runnable late = () -> arrive(false);
+    private final Runnable late = this::late;
+    private final Runnable leave = this::finish;
+    private final AnimatedVectorDrawable dots;  // ready before the finger comes: slow to load
 
     private Bitmap face, behind, other;  // other: the other page
+    private Bitmap from;                 // what face fades in over, mix from 0 to 1
+    private float mix;
     private AnimatedVectorDrawable beats;  // the equalizer, on the cover page while the music plays
     private boolean info;                  // the face is the other page
     private boolean arriving;              // the next track's face, over nothing
+    private boolean waiting;               // for the player to leave this track, after a swipe
+    private ValueAnimator motion, fading;
     private MediaController player;
     private VelocityTracker speed;
     private float downX, downY, moved;  // moved: how far the face is from its place
     private int axis;
-    private boolean down, held, drawing, sliding;
-    private int gone;             // the side the face left by, -1 or 1, until the next track comes
+    private boolean down, held, drawing;
+    private int gone;             // the side the face leaves by, -1 or 1
     private String track;
 
     Pad(Touch touch, Rect place) {
@@ -55,6 +63,10 @@ class Pad extends View {
         this.place = place;
         slop = ViewConfiguration.get(touch).getScaledTouchSlop();
         dp = getResources().getDisplayMetrics().density;
+        dots = (AnimatedVectorDrawable) touch.getDrawable(R.drawable.beats);
+        int size = Math.round(place.width() * Face.BEAT_SIZE), at = Math.round(place.width() * Face.BEAT_AT);
+        dots.setBounds(at, place.height() - at - size, at + size, place.height() - at);
+        dots.setCallback(this);
         round.addRoundRect(new RectF(0, 0, place.width(), place.height()),
                 place.width() * Face.CORNER, place.width() * Face.CORNER, Path.Direction.CW);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);  // a screen reader uses the widget itself
@@ -71,12 +83,12 @@ class Pad extends View {
 
     void remove() {
         removeCallbacks(hold);
-        removeCallbacks(late);
+        finish();
         touch.getSystemService(WindowManager.class).removeViewImmediate(this);
     }
 
     boolean busy() {
-        return down || drawing;
+        return down || motion != null;
     }
 
     @Override
@@ -86,8 +98,8 @@ class Pad extends View {
         if (held && e.getEventTime() - e.getDownTime() < ViewConfiguration.getLongPressTimeout()) held = false;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                if (drawing) finish();  // a second swipe need not wait for the first one's animation
                 down = true;
+                if (drawing) rest();  // a second swipe need not wait for the first one's animation
                 held = false;
                 axis = NONE;
                 downX = e.getRawX();
@@ -105,6 +117,7 @@ class Pad extends View {
                 if (!held) drag(e);  // on a busy phone, the only event that tells how far the finger went
                 if (axis == NONE && e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()) held = true;  // or read too late
                 end(e);
+                if (held) finish();
                 if (held) touch.press(e.getRawX(), e.getRawY());
                 else if (axis == NONE) tap(e.getX() / getWidth(), e.getY() / getHeight());
                 return true;
@@ -139,19 +152,25 @@ class Pad extends View {
     }
 
     private void start() {
-        face = MusicWidget.face;
+        face = waiting ? MusicWidget.soft : MusicWidget.face;
         behind = MusicWidget.behind;
         info = MusicWidget.info(touch);
         arriving = false;
         if (axis == UPWARDS) other = Face.draw(touch, face.getWidth(), place.width(), player, !info);
-        if ("nothing".equals(MusicWidget.style(touch)) && MusicWidget.playing(player)) {
-            beats = (AnimatedVectorDrawable) touch.getDrawable(R.drawable.beats);
-            int size = Math.round(place.width() * Face.BEAT_SIZE), at = Math.round(place.width() * Face.BEAT_AT);
-            beats.setBounds(at, place.height() - at - size, at + size, place.height() - at);
-            beats.setCallback(this);
-            beats.start();
-        }
+        beats = "nothing".equals(MusicWidget.style(touch)) && MusicWidget.playing(player) ? dots : null;
+        if (beats != null) beats.start();
         drawing = true;
+    }
+
+    // Stops every movement, the face in its place.
+    private void rest() {
+        removeCallbacks(leave);
+        if (motion != null) motion.cancel();
+        if (fading != null) fading.cancel();
+        if (gone != 0) face = MusicWidget.soft;
+        gone = 0;
+        arriving = false;
+        move(0);
     }
 
     private void move(float to) {
@@ -166,73 +185,104 @@ class Pad extends View {
         speed.computeCurrentVelocity(1000);
         float v = axis == SIDEWAYS ? speed.getXVelocity() : speed.getYVelocity();
         speed.recycle();
-        if (axis != SIDEWAYS && axis != UPWARDS) return;
+        if (axis != SIDEWAYS && axis != UPWARDS) {
+            if (drawing) changed();
+            return;
+        }
         // Far enough, or quick enough the same way.
         if (up != null && v == 0) v = moved * 1000 / Math.max(1, up.getEventTime() - up.getDownTime());  // too few events to tell
         boolean go = up != null && (Math.abs(moved) > place.width() * 0.3f || Math.abs(v) > 400 * dp && v * moved > 0);
-        Log.i("MusicWidget", "swipe " + axis + " by " + moved + " at " + v + ": " + go);
+        Log.i("MusicWidget", "swipe " + axis + " by " + moved + " at " + v + ": " + go
+                + (up == null ? "" : ", felt after " + (SystemClock.uptimeMillis() - up.getEventTime()) + " ms"));
         int to = moved < 0 ? -1 : 1;
-        if (!go) slide(0, this::finish);
+        // Leaves as fast as the finger did.
+        long out = (long) Math.max(70, Math.min(160, (place.width() - Math.abs(moved)) * 1000 / Math.max(1, Math.abs(v))));
+        if (!go) slide(0, 200, this::changed);
         else if (axis == UPWARDS) {
-            slide(to * place.width(), () -> {
-                MusicWidget.prefs(touch).edit().putBoolean("info", !MusicWidget.info(touch)).apply();
-                MusicWidget.refresh(touch);
-                leave();
+            slide(to * place.width(), out, () -> {
+                MusicWidget.prefs(touch).edit().putBoolean("info", !info).apply();
+                MusicWidget.later(touch);
+                face = other;
+                info = !info;
+                axis = NONE;
+                move(0);
+                stay(450);
             });
         } else {
             track = MusicWidget.track;
+            waiting = true;
             gone = to;
+            slide(to * place.width(), out, this::arrive);
+            removeCallbacks(late);
+            postDelayed(late, to < 0 ? Face.WAIT : 1500);  // "previous" often is the same track again, from its start
             MediaListener.press(touch, to < 0 ? MediaListener.NEXT : MediaListener.PREVIOUS);
             Tap.later(touch);
-            slide(to * place.width(), () -> {
-                if (gone == 0) return;
-                if (!track.equals(MusicWidget.track)) arrive(true);
-                else postDelayed(late, 1500);  // the same track again, from its start
-            });
         }
     }
 
-    // The widget has been redrawn.
-    void changed() {
-        if (gone != 0 && !sliding && !track.equals(MusicWidget.track)) {
-            removeCallbacks(late);
-            postDelayed(() -> arrive(true), 80);  // the title may come just before the cover
-        }
-    }
-
-    // The new track's face comes in by the other side; the same track's comes back.
-    private void arrive(boolean other) {
-        if (gone == 0 || down) return;
-        face = MusicWidget.face;
-        moved = (other ? -gone : gone) * place.width();
+    // The next track's face comes in by the other side at once, out of focus until the player tells which it is.
+    private void arrive() {
+        if (track.equals(MusicWidget.track)) face = MusicWidget.soft;
+        else face = MusicWidget.face;
+        arriving = behind != null;
+        moved = (arriving ? -gone : gone) * place.width();
         gone = 0;
-        arriving = other;
-        slide(0, this::leave);
+        slide(0, 240, this::changed);
+    }
+
+    // The widget has been redrawn, or the face is back in its place: fades to what the widget shows now.
+    void changed() {
+        if (!drawing || down || motion != null) return;
+        if (waiting && track.equals(MusicWidget.track)) return;  // see late
+        waiting = false;
+        removeCallbacks(late);
+        if (face != MusicWidget.face) {
+            from = face;
+            face = MusicWidget.face;
+            info = MusicWidget.info(touch);
+            if (fading != null) fading.cancel();
+            ValueAnimator a = fading = ValueAnimator.ofFloat(0, 1).setDuration(220);
+            a.addUpdateListener(x -> { mix = (float) x.getAnimatedValue(); invalidate(); });
+            a.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator x) { if (fading == a) { fading = null; from = null; invalidate(); } }
+            });
+            mix = 0;
+            a.start();
+        }
+        stay(Face.loading ? Face.WAIT + 500 : 450);
+    }
+
+    // The player kept its track.
+    private void late() {
+        waiting = false;
+        changed();
     }
 
     // The launcher takes a moment to show the new picture: stays over it until then.
-    private void leave() {
-        postDelayed(() -> { if (!down && gone == 0 && !sliding) finish(); }, 450);
+    private void stay(int ms) {
+        removeCallbacks(leave);
+        postDelayed(leave, ms);
     }
 
     private void finish() {
+        rest();
         removeCallbacks(late);
-        drawing = false;
-        gone = 0;
-        moved = 0;
-        face = behind = other = null;
+        waiting = drawing = false;
+        face = behind = other = from = null;
         beats = null;
-        invalidate();
+        dots.stop();
     }
 
-    private void slide(float to, Runnable then) {
-        sliding = true;
-        ValueAnimator a = ValueAnimator.ofFloat(moved, to).setDuration(180);
+    private void slide(float to, long ms, Runnable then) {
+        ValueAnimator a = motion = ValueAnimator.ofFloat(moved, to).setDuration(ms);
+        a.setInterpolator(new DecelerateInterpolator(to == 0 ? 2 : 1));
         a.addUpdateListener(x -> { if (!down) move((float) x.getAnimatedValue()); });
         a.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(Animator x) { cancelled = true; }
             @Override public void onAnimationEnd(Animator x) {
-                sliding = false;
-                if (!down && drawing) then.run();
+                if (motion == a) motion = null;
+                if (!cancelled) then.run();
             }
         });
         a.start();
@@ -259,7 +309,10 @@ class Pad extends View {
         }
         picture(canvas, behind, 0, 0);
         Face.skip(canvas, next ? w + moved / 2 : moved / 2, h / 2, w * 0.133f, next, ink);
+        if (from != null) picture(canvas, from, moved, 0);
+        if (from != null) smooth.setAlpha(Math.round(255 * mix));
         picture(canvas, face, moved, 0);
+        smooth.setAlpha(255);
         if (!info) beats(canvas, moved, 0);
     }
 

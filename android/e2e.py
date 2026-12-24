@@ -154,7 +154,13 @@ def gestures():
     tap(card); wait("a tap did not pause", paused, 8); tap(card); wait("a tap did not play", playing, 8)
     x, y = middle(card); w = card[2] - card[0]
     sh(f"input swipe {x} {y} {x + 5} {y + 3} 90"); wait("a tap that trembles did not pause", paused, 8); tap(card); wait("no play", playing, 8)
-    skip(-.7, 2, "left"); wait("the new cover does not show", lambda: shows(BLUE)); shot("blue")
+    # The next card comes at once: neither the empty plate nor the gray note while the player is still silent.
+    wait("no pad", lambda: pad() == card); swipe(-.7); seen = [screen() for _ in range(6)]
+    looks = [at(im, .5, .8) for im in seen]; print("AFTER A SWIPE:", looks)
+    for i, im in enumerate(seen): im.crop(card).save(f"e2e-swipe-{i}.png")
+    if sum(min(p) > 225 for p in looks) > 1: fail("an empty plate after a swipe")
+    if any(max(p) < 75 and max(p) - min(p) < 12 for p in looks): fail("a gray note after a swipe")
+    track(2, "left"); wait("the new cover does not show", lambda: shows(BLUE)); shot("blue")
     skip(.7, 1, "right"); wait("the old cover does not show", lambda: shows(RED))
     swipe(-.15, 0, 400); track(1, "a small move")
 
@@ -212,6 +218,8 @@ def gestures():
     if not find(r'(?i)resize|widget settings|reconfigure|text="Remove"'): fail("a long press did not reach the launcher")
     sh("input keyevent HOME"); time.sleep(11); wait("no pad after a long press", home_widget, 40)
     track(1, "long press")
+    late = sorted(int(n) for n in re.findall(r"felt after (\d+) ms", sh("logcat -d -s MusicWidget")))
+    print(f"FELT AFTER: {late[len(late) // 2]} ms, at worst {late[-1]} ms")
     print("GESTURES WORK")
 
     # The phone kills the app in the background. Then the launcher restarts.

@@ -38,6 +38,6 @@ public class Tap extends Activity {
     // The widget must follow even if the phone has stopped MediaListener.
     static void later(Context c) {
         Context app = c.getApplicationContext();
-        for (int ms : new int[] {400, 1200}) new Handler(Looper.getMainLooper()).postDelayed(() -> MusicWidget.refresh(app), ms);
+        for (int ms : new int[] {400, 1200}) new Handler(Looper.getMainLooper()).postDelayed(() -> MusicWidget.later(app), ms);
     }
 }

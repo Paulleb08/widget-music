@@ -98,7 +98,7 @@ public class Touch extends AccessibilityService {
     @Override
     public void onConfigurationChanged(Configuration now) {
         resized();
-        MusicWidget.refresh(this);  // also when dark mode comes or goes
+        MusicWidget.later(this);  // also when dark mode comes or goes
     }
 
     @Override
@@ -129,7 +129,7 @@ public class Touch extends AccessibilityService {
     private void looked(boolean front, List<Rect> seen) {
         if (front && !home) {  // back on the Home Screen: catch up, whatever the phone stopped meanwhile
             MediaListener.wake(this);
-            MusicWidget.refresh(this);
+            MusicWidget.later(this);
         }
         home = front;
         List<Rect> still = new ArrayList<>(seen);

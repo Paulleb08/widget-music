@@ -12,15 +12,18 @@ import android.graphics.Color;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import java.io.IOException;
 
 // A player with three tracks, each with a cover of one plain color: red, blue, green. Like Apple Music, it ignores what
-// other apps ask of its session, and only answers to its notification's buttons.
+// other apps ask of its session, only answers to its notification's buttons, and tells a new track late: its title, then its cover.
 public class FakeMusic extends Service {
     private static final int[] COVERS = {0xFFE53935, 0xFF1E88E5, 0xFF43A047};
     private MediaSession session;
     private int track;
+    private final Handler late = new Handler(Looper.getMainLooper());
 
     @Override
     public void onCreate() {
@@ -28,7 +31,8 @@ public class FakeMusic extends Service {
                 new NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW));
         session = new MediaSession(this, "fake");
         session.setActive(true);
-        play(0);
+        tell(0, true);
+        state(PlaybackState.STATE_PLAYING);
     }
 
     // --es do play, pause, next or previous. --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
@@ -57,14 +61,20 @@ public class FakeMusic extends Service {
 
     private void play(int n) {
         track = n;
+        late.removeCallbacksAndMessages(null);
+        late.postDelayed(() -> tell(n, false), 500);
+        late.postDelayed(() -> tell(n, true), 1100);
+        state(PlaybackState.STATE_PLAYING);
+    }
+
+    private void tell(int n, boolean all) {
         Bitmap cover = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888);
         cover.eraseColor(COVERS[n]);
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Track " + (n + 1))
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Artist")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, 60000)
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover).build());
-        state(PlaybackState.STATE_PLAYING);
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, all ? cover : null).build());
     }
 
     private void state(int s) {

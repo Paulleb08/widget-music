@@ -23,16 +23,26 @@ import android.media.session.PlaybackState;
 import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.util.LruCache;
 import java.util.Arrays;
 
 // Everything the widget shows, as pictures: the launcher and Touch then draw exactly the same thing.
 // Sizes are shares of the side, measured on photos of Nothing's own media widget.
 final class Face {
     static final float CORNER = 0.14f;
+    static final int WAIT = 3000;  // for a cover, in ms
     static final float BEAT_AT = 0.04f, BEAT_SIZE = 0.2f;  // the equalizer's square, from the bottom left corner
 
-    static Bitmap draw(Context c, int side, float width, MediaController player, boolean info) {
-        Bitmap cover = player == null ? null : cover(player.getMetadata());
+    static synchronized Bitmap draw(Context c, int side, float width, MediaController player, boolean info) {
+        return draw(c, side, width, player, info, player == null ? null : cover(player.getMetadata()));
+    }
+
+    // The same with the last cover out of focus: what comes in until the player tells the next track.
+    static synchronized Bitmap soft(Context c, int side, float width, MediaController player, boolean info) {
+        return draw(c, side, width, player, info, last == null ? null : blurred(last));
+    }
+
+    private static Bitmap draw(Context c, int side, float width, MediaController player, boolean info, Bitmap cover) {
         String style = MusicWidget.style(c);
         if (style.equals("nothing")) {
             return player == null ? idle(c, side) : info ? info(c, side, player, cover) : full(c, side, player, cover);
@@ -48,7 +58,7 @@ final class Face {
     }
 
     // What a dragged face uncovers. null: a glass that lets the real wallpaper through hides nothing.
-    static Bitmap behind(Context c, int side, float width) {
+    static synchronized Bitmap behind(Context c, int side, float width) {
         if (!"glass".equals(MusicWidget.style(c))) return plate(c, side);
         Bitmap out = glass(c, side, width, null);
         return bare[0] >>> 24 < 255 ? null : out;
@@ -218,13 +228,41 @@ final class Face {
         return b;
     }
 
+    private static final LruCache<String, Bitmap> covers = new LruCache<>(8);
+    private static Bitmap last;
+    private static String coming;  // the track without its cover, since when
+    private static long since;
+    static volatile boolean loading;
+
+    // Apple Music tells the title first and the cover about half a second later. Until then: the one already seen for that
+    // album, or the last one out of focus.
     private static Bitmap cover(MediaMetadata m) {
-        if (m == null) return null;
-        for (String key : new String[] {MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART,
-                MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
-            Bitmap b = m.getBitmap(key);
-            if (b != null) return b.copy(Bitmap.Config.ARGB_8888, false);
+        String album = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_ALBUM);
+        String key = m == null ? "" : (album != null ? album : m.getString(MediaMetadata.METADATA_KEY_TITLE)) + "/" + m.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        Bitmap found = covers.get(key);
+        if (m != null) for (String from : new String[] {MediaMetadata.METADATA_KEY_DISPLAY_ICON, MediaMetadata.METADATA_KEY_ART,
+                MediaMetadata.METADATA_KEY_ALBUM_ART}) {
+            Bitmap b = m.getBitmap(from);
+            if (b != null) found = b;
         }
-        return null;
+        if (found != null) {
+            if (found != covers.get(key)) covers.put(key, found = scaled(frame(found.copy(Bitmap.Config.ARGB_8888, false), 0), 640));
+            loading = false;
+            coming = null;
+            return last = found;
+        }
+        if (!key.equals(coming)) since = SystemClock.elapsedRealtime();
+        coming = key;
+        loading = last != null && SystemClock.elapsedRealtime() - since < WAIT;
+        return loading ? blurred(last) : null;
+    }
+
+    private static Bitmap blurred(Bitmap b) {
+        int side = 40;
+        Bitmap small = scaled(scaled(b, 160), side);
+        int[] px = new int[side * side];
+        small.getPixels(px, 0, side, 0, 0, side, side);
+        small.setPixels(Glass.blur(Glass.blur(px, side, 3), side, 3), 0, side, 0, 0, side, side);
+        return scaled(small, 640);
     }
 }

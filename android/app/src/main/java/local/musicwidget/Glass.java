@@ -123,7 +123,7 @@ final class Glass {
     }
 
     // A box blur, across then down (the second pass reads the first one's transposed result).
-    private static int[] blur(int[] px, int w, int r) {
+    static int[] blur(int[] px, int w, int r) {
         for (int pass = 0; pass < 2; pass++) {
             int[] out = new int[w * w];
             for (int y = 0; y < w; y++) {
