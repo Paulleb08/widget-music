@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Optional, asked from the settings: the only way to read the wallpaper that Liquid Glass bends. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
-    <!-- Android 15 alone wants this one too. -->
+    <!-- Android 13 to 15 want this one too. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" android:maxSdkVersion="35" tools:ignore="SelectedPhotoAccess" />
     <queries>
         <package android:name="com.apple.android.music" />

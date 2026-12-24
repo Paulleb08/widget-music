@@ -27,9 +27,9 @@ final class Wallpaper {
         return Environment.isExternalStorageManager() && !needsPhotos(c);
     }
 
-    // Android 15 alone wants the photos permission as well.
+    // Android 13 to 15 want the photos permission as well.
     static boolean needsPhotos(Context c) {
-        return Build.VERSION.SDK_INT == Build.VERSION_CODES.VANILLA_ICE_CREAM
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && Build.VERSION.SDK_INT <= Build.VERSION_CODES.VANILLA_ICE_CREAM
                 && c.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED;
     }
 

@@ -198,7 +198,7 @@ skip(-.7, 1, "Coloré swipe"); tap(find(id("card"))); wait("Coloré: a tap did n
 time.sleep(1); shot("color-paused"); tap(find(id("card")))
 style("Liquid Glass", "glass-settings"); shot("glass-no-wallpaper")
 sh("appops set --uid local.musicwidget MANAGE_EXTERNAL_STORAGE allow"); time.sleep(1)
-if sh("getprop ro.build.version.sdk").strip() == "35":  # wants the photos too
+if sh("getprop ro.build.version.sdk").strip() in ("34", "35"):  # wants the photos too
     settings(); tap(wait("no wallpaper button", lambda: find(id("wallpaper"))))
     tap(wait("Android does not ask for the photos", lambda: find('text="Allow all"'))); time.sleep(2)
 style("Liquid Glass", "glass-allowed")
