@@ -137,7 +137,9 @@ public class Touch extends AccessibilityService {
             AccessibilityNodeInfo root = w.getRoot();
             if (root == null || root.getPackageName() == null || !homes.contains(root.getPackageName().toString())) continue;
             front = true;
-            for (AccessibilityNodeInfo card : root.findAccessibilityNodeInfosByViewId("local.musicwidget:id/card")) {
+            // By its description: Android looks names up in the launcher's resources, not in ours.
+            for (AccessibilityNodeInfo card : root.findAccessibilityNodeInfosByText(getString(R.string.app_name))) {
+                if (!"local.musicwidget:id/card".equals(card.getViewIdResourceName())) continue;
                 Rect r = new Rect();
                 card.getBoundsInScreen(r);
                 if (card.isVisibleToUser() && !r.isEmpty() && Math.abs(r.width() - r.height()) <= 0.04f * r.width()

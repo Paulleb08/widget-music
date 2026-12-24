@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A square picture in the middle of whatever cell the launcher gives, and Nothing's little equalizer over it.
-     MusicWidget.render sets the sizes; Touch finds the widget by the name "card". -->
+     MusicWidget.render sets the sizes; Touch finds the widget by the name and the description of "card". -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
