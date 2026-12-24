@@ -34,6 +34,7 @@ public class Touch extends AccessibilityService {
     private final Runnable look = this::look;
     private final List<Pad> pads = new ArrayList<>();
     private final Set<String> homes = new HashSet<>();
+    private final List<AccessibilityNodeInfo> cards = new ArrayList<>();  // our widgets on the Home Screen
     private List<Rect> before = new ArrayList<>();
     private boolean home;
     private int rest;       // the widget's usual width: smaller, the launcher is arranging its pages
@@ -58,6 +59,7 @@ public class Touch extends AccessibilityService {
     static void resized() {
         if (on == null) return;
         on.rest = 0;
+        on.cards.clear();
         if (SystemClock.uptimeMillis() < on.off) on.off = SystemClock.uptimeMillis() + 6000;  // still arranging
         on.soon(300);
     }
@@ -137,16 +139,29 @@ public class Touch extends AccessibilityService {
             AccessibilityNodeInfo root = w.getRoot();
             if (root == null || root.getPackageName() == null || !homes.contains(root.getPackageName().toString())) continue;
             front = true;
-            // By its description: Android looks names up in the launcher's resources, not in ours.
-            for (AccessibilityNodeInfo card : root.findAccessibilityNodeInfosByText(getString(R.string.app_name))) {
-                if (!"local.musicwidget:id/card".equals(card.getViewIdResourceName())) continue;
+            cards.removeIf(card -> !card.refresh());
+            if (cards.isEmpty()) walk(root);
+            for (AccessibilityNodeInfo card : cards) {
                 Rect r = new Rect();
                 card.getBoundsInScreen(r);
                 if (card.isVisibleToUser() && !r.isEmpty() && Math.abs(r.width() - r.height()) <= 0.04f * r.width()
                         && new Rect(0, 0, screen.x, screen.y).contains(r)) seen.add(r);
             }
         }
+        if (!front) cards.clear();
         return front;
+    }
+
+    // Android's own searches by name or by text never look inside a widget.
+    private void walk(AccessibilityNodeInfo node) {
+        if ("local.musicwidget:id/card".equals(node.getViewIdResourceName())) {
+            cards.add(node);
+            return;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) walk(child);
+        }
     }
 
     private void show(List<Rect> places) {

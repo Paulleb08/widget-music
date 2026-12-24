@@ -28,6 +28,7 @@ def fail(msg):
     print("SCREEN:", xml[:200], *re.findall(r"<node [^>]*>", xml), sep="\nNODE ")
     print("CRASHES:", sh("logcat -d -b crash")[-5000:])
     print("LOG:", sh("logcat -d | grep -i -E 'musicwidget|AppWidgetService|fakemusic' | grep -v -E 'InfoDumper|CoreBack' | tail -80"))
+    print("SERVICE:", sh("dumpsys accessibility | grep -A3 -i -E 'bound services|enabled services|crashed'")[:1500], sh("dumpsys window windows | grep -i musicwidget")[:800])
     print("PLAYER:", player(), "PAD:", pad())
     sys.exit("FAIL: " + msg)
 
