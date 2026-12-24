@@ -11,6 +11,9 @@ def adb(*a, binary=False):
 
 def sh(cmd): return adb("shell", cmd)
 
+FAKE = "am start-foreground-service -n com.apple.android.music/local.fakemusic.FakeMusic"
+def music(do): sh(f"{FAKE} --es do {do}"); time.sleep(.5)
+
 def screen(): return Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
 
 shots = 0
@@ -31,9 +34,9 @@ def find(pattern):
     """Bounds of the first node on screen whose XML matches. Paused meanwhile: Android waits for a still screen, and the
     equalizer never is. Android also stops our gestures during this: see pad()."""
     was = player()[0] in PLAYING
-    if was: sh("cmd media_session dispatch pause"); time.sleep(1)
+    if was: music("pause"); time.sleep(1)
     xml = sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml")
-    if was: sh("cmd media_session dispatch play")
+    if was: music("play")
     for node in re.findall(r"<node [^>]*>", xml):
         if re.search(pattern, node):
             return [int(n) for n in re.findall(r"\d+", re.search(r'bounds="([^"]*)"', node)[1])]
@@ -103,8 +106,8 @@ def skip(dx, n, what, ms=200):
 
 # As on a phone with the published version: its widget on the Home Screen, then this version over it.
 sh("wm size 1080x2400; wm density 420; settings put global animator_duration_scale 1; settings put secure long_press_timeout 400"); time.sleep(5)
-sh("am start-foreground-service -n com.apple.android.music/local.fakemusic.FakeMusic"); time.sleep(2)
-sh("cmd media_session dispatch pause")
+sh(FAKE); time.sleep(2)
+music("pause")
 print(adb("install", "-r", "old.apk"), sh("dumpsys package local.musicwidget | grep versionCode"))
 sh("cmd notification allow_listener local.musicwidget/local.musicwidget.MediaListener")
 sh("am start -W -n local.musicwidget/.SettingsActivity"); time.sleep(2)
@@ -129,7 +132,7 @@ if found[1]: fail("gestures given, still asked")
 real = card; wait("no pad on the Home Screen", home_widget, 40)
 print("PAD:", card, "WIDGET:", real)
 if max(abs(a - b) for a, b in zip(card, real)) > 2: fail("the pad is not over the widget")
-sh("cmd media_session dispatch play")
+music("play")
 
 def gestures():
     global card
@@ -191,7 +194,7 @@ def gestures():
 
     # The phone kills the app in the background. Then the launcher restarts.
     adb("root"); time.sleep(2); adb("wait-for-device")
-    sh("cmd media_session dispatch pause; settings put secure accessibility_enabled 0; settings put secure enabled_accessibility_services none"); time.sleep(1)
+    music("pause"); sh("settings put secure accessibility_enabled 0; settings put secure enabled_accessibility_services none"); time.sleep(1)
     kill = lambda: sh("kill -9 $(pidof local.musicwidget)")
     kill(); tap(card); wait("killed, without gestures: a tap did nothing", playing, 8)
     sh("settings put secure enabled_accessibility_services local.musicwidget/local.musicwidget.Touch; settings put secure accessibility_enabled 1")
@@ -243,7 +246,7 @@ def looks():
     for w, h in ((1080, 2400), (2160, 2400)):
         x, y = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         x = ((x - 540) / 1.1 + 540 + page / 3 * (w - 1080)) / w; y = ((y - 1200) / 1.1 + 1200) / h
-        sh(f"am start-foreground-service -n com.apple.android.music/local.fakemusic.FakeMusic --es wallpaper {w}x{h} --ef x {x:.4f} --ef y {y:.4f}"); time.sleep(6)
+        sh(f"{FAKE} --es wallpaper {w}x{h} --ef x {x:.4f} --ef y {y:.4f}"); time.sleep(6)
         settings(); end = time.time() + 30
         while bool(find(id("page"))) != (w > 1080):
             if time.time() > end: fail(f"wallpaper {w}x{h}: the page is asked {w <= 1080}")

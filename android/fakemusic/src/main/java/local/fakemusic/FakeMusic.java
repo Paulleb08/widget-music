@@ -37,9 +37,11 @@ public class FakeMusic extends Service {
         play(0);
     }
 
-    // --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
+    // --es do play, or pause. --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        String to = intent == null ? null : intent.getStringExtra("do");
+        if (to != null) state(to.equals("play") ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
         String size = intent == null ? null : intent.getStringExtra("wallpaper");
         if (size != null) {
             int w = Integer.parseInt(size.split("x")[0]), h = Integer.parseInt(size.split("x")[1]);
