@@ -1,6 +1,8 @@
 package local.musicwidget;
 
+import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.WallpaperManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -14,13 +16,19 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+import android.util.Log;
+import java.util.Arrays;
 import java.util.List;
 
 // Android only shares the players' sessions with an app that has notification access:
 // this service gets it, follows Apple Music's session and redraws the widget when it changes.
 public class MediaListener extends NotificationListenerService
         implements MediaSessionManager.OnActiveSessionsChangedListener {
-    private static boolean connected;
+    static final int PREVIOUS = 0, TOGGLE = 1, NEXT = 2;
+    private static final String[] NAMES = {"(?i).*(prev|préc).*", "(?i)(pause|play|lire|lecture|reprendre|mettre en pause)\\b.*", "(?i).*(next|suivant).*"};
+    private static MediaListener on;
+    private static int waiting = -1;  // pressed while this service was not running
     private static long asked;
     private MediaController followed;
     private boolean playing;
@@ -67,26 +75,76 @@ public class MediaListener extends NotificationListenerService
         return null;
     }
 
+    // Apple Music ignores the commands other apps give its session, but not its own notification's buttons.
+    static void press(Context c, int what) {
+        wake(c);
+        if (on != null) {
+            send(c, what);
+            return;
+        }
+        waiting = what;  // sent when Android has started this service again
+        new Handler(Looper.getMainLooper()).postDelayed(() -> { if (waiting >= 0) send(c, waiting); }, 3000);
+    }
+
+    private static void send(Context c, int what) {
+        waiting = -1;
+        StatusBarNotification[] all = on == null ? null : on.getActiveNotifications();
+        if (all != null) for (StatusBarNotification n : all) {
+            Notification.Action[] actions = n.getNotification().actions;
+            if (!MusicWidget.APPLE_MUSIC.equals(n.getPackageName()) || actions == null) continue;
+            String[] titles = new String[actions.length];
+            for (int i = 0; i < titles.length; i++) titles[i] = String.valueOf(actions[i].title);
+            int button = button(titles, n.getNotification().extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS), what);
+            Log.i("MusicWidget", "button " + button + " of " + Arrays.toString(titles));
+            if (button < 0 || actions[button].actionIntent == null) continue;
+            try {
+                actions[button].actionIntent.send();
+                return;
+            } catch (PendingIntent.CanceledException e) {
+                Log.w("MusicWidget", "button gone", e);
+            }
+        }
+        // No such button: a session that does listen, or else Apple Music itself.
+        MediaController player = player(c);
+        if (player == null) return;
+        MediaController.TransportControls to = player.getTransportControls();
+        if (what == NEXT) to.skipToNext();
+        else if (what == PREVIOUS) to.skipToPrevious();
+        else if (MusicWidget.playing(player)) to.pause();
+        else {
+            to.play();
+            new Handler(Looper.getMainLooper()).postDelayed(() -> { if (!MusicWidget.playing(player(c))) Tap.open(c); }, 1500);
+        }
+    }
+
+    // Which of the notification's buttons, by its name, or else by its place: previous, pause, next. -1: none.
+    static int button(String[] titles, int[] compact, int what) {
+        for (int i = 0; i < titles.length; i++) if (titles[i].matches(NAMES[what])) return i;
+        if (compact != null && compact.length == 3 && compact[what] < titles.length) return compact[what];
+        return titles.length == 3 ? what : -1;
+    }
+
     // Asks Android to start this service again if it was killed, or the widget would stop following the music.
     static void wake(Context c) {
-        if (connected || !granted(c) || asked != 0 && SystemClock.elapsedRealtime() - asked < 30000) return;
+        if (on != null || !granted(c) || asked != 0 && SystemClock.elapsedRealtime() - asked < 30000) return;
         asked = SystemClock.elapsedRealtime();
         requestRebind(new ComponentName(c, MediaListener.class));
     }
 
     @Override
     public void onListenerConnected() {
-        connected = true;
+        on = this;
         MediaSessionManager sessions = getSystemService(MediaSessionManager.class);
         ComponentName me = new ComponentName(this, MediaListener.class);
         sessions.addOnActiveSessionsChangedListener(this, me);
         getSystemService(WallpaperManager.class).addOnColorsChangedListener(wallpaper, clock);
         follow(player(this));
+        if (waiting >= 0) send(this, waiting);
     }
 
     @Override
     public void onListenerDisconnected() {
-        connected = false;
+        on = null;
         getSystemService(WallpaperManager.class).removeOnColorsChangedListener(wallpaper);
         getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(this);
         follow(null);

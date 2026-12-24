@@ -3,6 +3,7 @@ package local.fakemusic;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.app.WallpaperManager;
 import android.content.Intent;
@@ -14,7 +15,8 @@ import android.media.session.PlaybackState;
 import android.os.IBinder;
 import java.io.IOException;
 
-// A player with three tracks, each with a cover of one plain color: red, blue, green.
+// A player with three tracks, each with a cover of one plain color: red, blue, green. Like Apple Music, it ignores what
+// other apps ask of its session, and only answers to its notification's buttons.
 public class FakeMusic extends Service {
     private static final int[] COVERS = {0xFFE53935, 0xFF1E88E5, 0xFF43A047};
     private MediaSession session;
@@ -24,24 +26,20 @@ public class FakeMusic extends Service {
     public void onCreate() {
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW));
-        startForeground(1, new Notification.Builder(this, "music")
-                .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Fake Music").build());
         session = new MediaSession(this, "fake");
-        session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { state(PlaybackState.STATE_PLAYING); }
-            @Override public void onPause() { state(PlaybackState.STATE_PAUSED); }
-            @Override public void onSkipToNext() { play((track + 1) % 3); }
-            @Override public void onSkipToPrevious() { play((track + 2) % 3); }
-        });
         session.setActive(true);
         play(0);
     }
 
-    // --es do play, or pause. --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
+    // --es do play, pause, next or previous. --es wallpaper 1080x2400 --ef x 0.3 --ef y 0.2: a wallpaper of that size, red right of x and green below y.
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String to = intent == null ? null : intent.getStringExtra("do");
-        if (to != null) state(to.equals("play") ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
+        if (to != null) switch (to) {
+            case "next": play((track + 1) % 3); break;
+            case "previous": play((track + 2) % 3); break;
+            default: state(to.equals("play") ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
+        }
         String size = intent == null ? null : intent.getStringExtra("wallpaper");
         if (size != null) {
             int w = Integer.parseInt(size.split("x")[0]), h = Integer.parseInt(size.split("x")[1]);
@@ -73,6 +71,20 @@ public class FakeMusic extends Service {
         session.setPlaybackState(new PlaybackState.Builder().setState(s, 20000, 1)
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS).build());
+        boolean playing = s == PlaybackState.STATE_PLAYING;
+        startForeground(1, new Notification.Builder(this, "music")
+                .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Fake Music")
+                .addAction(button("Favori", "none"))
+                .addAction(button("Titre précédent", "previous"))
+                .addAction(button(playing ? "Pause" : "Lecture", playing ? "pause" : "play"))
+                .addAction(button("Titre suivant", "next"))
+                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(1, 2, 3))
+                .build());
+    }
+
+    private Notification.Action button(String title, String does) {
+        return new Notification.Action.Builder(null, title, PendingIntent.getService(this, does.hashCode(),
+                new Intent(this, FakeMusic.class).putExtra("do", does), PendingIntent.FLAG_IMMUTABLE)).build();
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }

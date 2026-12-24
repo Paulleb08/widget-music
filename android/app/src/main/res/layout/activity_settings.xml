@@ -310,7 +310,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Pour flouter et déformer ton fond d'écran, le verre doit pouvoir le lire. Android ne le permet qu'avec « l'accès à tous les fichiers », et jusqu'à Android 15 l'accès à toutes les photos en plus. L'app lit seulement le fond d'écran et n'a pas accès à Internet."
+                        android:text="Pour que le verre courbe vraiment ton fond d'écran, il doit pouvoir le lire. Android ne le permet qu'avec « l'accès à tous les fichiers », et jusqu'à Android 15 l'accès à toutes les photos en plus. L'app lit seulement le fond d'écran et n'a pas accès à Internet."
                         android:textColor="#FF8E8E93"
                         android:textSize="13sp" />
                     <Button
@@ -318,11 +318,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginTop="12dp"
-                        android:background="@drawable/pill_dark"
+                        android:background="@drawable/pill_primary"
                         android:stateListAnimator="@null"
                         android:text="Autoriser le fond d'écran"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFFFF"
+                        android:textColor="#FF000000"
                         android:textSize="15sp" />
                 </LinearLayout>
             </LinearLayout>

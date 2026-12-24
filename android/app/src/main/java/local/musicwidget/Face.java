@@ -4,11 +4,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -24,9 +26,7 @@ import android.text.TextUtils;
 // Sizes are shares of the side, measured on photos of Nothing's own media widget.
 final class Face {
     static final float CORNER = 0.14f;
-    // Nothing's equalizer while playing: how many dots in each of the four columns. Paused, a single row.
-    static final int[][] BEATS = {{2, 4, 3, 1}, {3, 2, 4, 2}, {1, 3, 2, 4}, {4, 1, 3, 2}, {2, 3, 1, 3}};
-    static final float BEAT_AT = 0.04f, BEAT_SIZE = 0.2f;  // its square, from the bottom left corner
+    static final float BEAT_AT = 0.04f, BEAT_SIZE = 0.2f;  // the equalizer's square, from the bottom left corner
 
     static Bitmap draw(Context c, int side, float width, MediaController player, boolean info) {
         Bitmap cover = player == null ? null : cover(player.getMetadata());
@@ -35,11 +35,10 @@ final class Face {
             return player == null ? idle(c, side) : info ? info(c, side, player, cover) : full(c, side, player, cover);
         }
         boolean glass = style.equals("glass");
-        Bitmap art = cover == null ? placeholder(c, glass) : cover;
-        Bitmap out = glass ? glass(c, side, width, art, cover == null ? 1 : MusicWidget.prefs(c).getInt("transparency", 50) / 100.0)
-                : scaled(frame(art, CORNER), side);
-        if (player == null || MusicWidget.playing(player)) return out;
+        Bitmap out = glass ? glass(c, side, width, cover) : scaled(frame(cover == null ? placeholder(c) : cover, CORNER), side);
         Canvas canvas = new Canvas(out);
+        if (glass && cover == null) icon(c, canvas, R.drawable.ic_note, side / 2f, side / 2f, side / 3f, 0xFFFFFFFF);
+        if (player == null || MusicWidget.playing(player)) return out;
         canvas.drawColor(0x59000000, android.graphics.PorterDuff.Mode.SRC_ATOP);
         icon(c, canvas, R.drawable.nothing_play, side / 2f, side / 2f, side * 0.36f, 0xFFFFFFFF);
         return out;
@@ -48,10 +47,7 @@ final class Face {
     // What a dragged face uncovers. null: a glass that lets the real wallpaper through hides nothing.
     static Bitmap behind(Context c, int side, float width) {
         if (!"glass".equals(MusicWidget.style(c))) return plate(c, side);
-        if (wall(c, side, width) == null) return null;
-        Bitmap none = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
-        none.eraseColor(0xFF000000);
-        return glass(c, side, width, none, 1);
+        return wall(c, side, width) == null ? null : glass(c, side, width, null);
     }
 
     private static Bitmap plate(Context c, int side) {
@@ -63,27 +59,18 @@ final class Face {
 
     // The cover edge to edge.
     private static Bitmap full(Context c, int s, MediaController player, Bitmap cover) {
-        Bitmap out = scaled(frame(cover == null ? placeholder(c, false) : cover, CORNER), s);
+        Bitmap out = scaled(frame(cover == null ? placeholder(c) : cover, CORNER), s);
         Canvas canvas = new Canvas(out);
+        Paint shade = new Paint();  // white dots on a white cover
+        shade.setShader(new RadialGradient(s * 0.1f, s * 0.9f, s * 0.3f, 0x80000000, 0, Shader.TileMode.CLAMP));
+        shade.setBlendMode(BlendMode.SRC_ATOP);
+        canvas.drawPaint(shade);
         app(c, canvas, s, 0xFF1A1A1A, 0xFFFFFFFF);
-        canvas.translate(s * BEAT_AT, s * (1 - BEAT_AT - BEAT_SIZE));
-        if (!MusicWidget.playing(player)) dots(canvas, s, new int[] {1, 1, 1, 1});  // playing, MusicWidget animates them
-        return out;
-    }
-
-    static Bitmap beat(int side, int[] heights) {
-        int size = Math.max(1, Math.round(side * BEAT_SIZE));
-        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        dots(new Canvas(out), side, heights);
-        return out;
-    }
-
-    private static void dots(Canvas canvas, int s, int[] heights) {
-        Paint p = paint(0xFFFFFFFF);
-        p.setShadowLayer(s * 0.012f, 0, 0, 0x80000000);  // white dots on a white cover
-        for (int i = 0; i < heights.length; i++) for (int k = 0; k < heights[i]; k++) {
-            canvas.drawCircle(s * (0.037f + 0.036f * i), s * (0.154f - 0.036f * k), s * 0.0125f, p);
+        if (MusicWidget.playing(player)) return out;  // MusicWidget adds the moving dots, drawable/beats
+        for (int i = 0; i < 4; i++) {
+            canvas.drawCircle(s * (BEAT_AT + 0.037f + 0.036f * i), s * (1 - BEAT_AT - BEAT_SIZE + 0.154f), s * 0.0125f, paint(0xFFFFFFFF));
         }
+        return out;
     }
 
     // Small cover, title, artist, progress.
@@ -91,7 +78,7 @@ final class Face {
         Bitmap out = plate(c, s);
         Canvas canvas = new Canvas(out);
         int ink = c.getColor(R.color.ink);
-        canvas.drawBitmap(scaled(frame(cover == null ? placeholder(c, false) : cover, 0.05f), Math.round(s * 0.39f)), s * 0.092f, s * 0.092f, null);
+        canvas.drawBitmap(scaled(frame(cover == null ? placeholder(c) : cover, 0.05f), Math.round(s * 0.39f)), s * 0.092f, s * 0.092f, null);
         app(c, canvas, s, ink, c.getColor(R.color.plate));
 
         MediaMetadata m = player.getMetadata();
@@ -165,9 +152,11 @@ final class Face {
         return p;
     }
 
-    private static Bitmap glass(Context c, int side, float width, Bitmap art, double transparency) {
-        int[] cover = new int[side * side];
-        scaled(frame(art, 0), side).getPixels(cover, 0, side, 0, 0, side, side);
+    // art: null for bare glass.
+    private static Bitmap glass(Context c, int side, float width, Bitmap art) {
+        int[] cover = art == null ? null : new int[side * side];
+        if (art != null) scaled(frame(art, 0), side).getPixels(cover, 0, side, 0, 0, side, side);
+        double transparency = MusicWidget.prefs(c).getInt("transparency", 50) / 100.0;
         Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         out.setPixels(Glass.render(cover, wall(c, side, width), side, transparency), 0, side, 0, 0, side, side);
         return out;
@@ -200,15 +189,13 @@ final class Face {
         return out;
     }
 
-    // No picture: a music note, on a dark gradient, alone for Liquid Glass.
-    private static Bitmap placeholder(Context c, boolean glass) {
+    // No picture: a music note on a dark gradient.
+    private static Bitmap placeholder(Context c) {
         Bitmap b = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(b);
-        if (!glass) {
-            Paint shade = new Paint();
-            shade.setShader(new LinearGradient(0, 0, 0, 600, 0xFF3A3A3C, 0xFF1C1C1E, Shader.TileMode.CLAMP));
-            canvas.drawPaint(shade);
-        }
+        Paint shade = new Paint();
+        shade.setShader(new LinearGradient(0, 0, 0, 600, 0xFF3A3A3C, 0xFF1C1C1E, Shader.TileMode.CLAMP));
+        canvas.drawPaint(shade);
         icon(c, canvas, R.drawable.ic_note, 300, 300, 200, 0xFFFFFFFF);
         return b;
     }

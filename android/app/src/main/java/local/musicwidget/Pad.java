@@ -11,6 +11,8 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.AnimatedVectorDrawable;
+import android.graphics.drawable.Drawable;
 import android.media.session.MediaController;
 import android.util.Log;
 import android.view.Gravity;
@@ -36,6 +38,8 @@ class Pad extends View {
     private final Runnable late = () -> arrive(false);
 
     private Bitmap face, behind, other;  // other: the other page
+    private AnimatedVectorDrawable beats;  // the equalizer, on the cover page while the music plays
+    private boolean info;                  // the face is the other page
     private MediaController player;
     private VelocityTracker speed;
     private float downX, downY, moved;  // moved: how far the face is from its place
@@ -135,7 +139,15 @@ class Pad extends View {
     private void start() {
         face = MusicWidget.face;
         behind = MusicWidget.behind;
-        if (axis == UPWARDS) other = Face.draw(touch, face.getWidth(), place.width(), player, !MusicWidget.info(touch));
+        info = MusicWidget.info(touch);
+        if (axis == UPWARDS) other = Face.draw(touch, face.getWidth(), place.width(), player, !info);
+        if ("nothing".equals(MusicWidget.style(touch)) && MusicWidget.playing(player)) {
+            beats = (AnimatedVectorDrawable) touch.getDrawable(R.drawable.beats);
+            int size = Math.round(place.width() * Face.BEAT_SIZE), at = Math.round(place.width() * Face.BEAT_AT);
+            beats.setBounds(at, place.height() - at - size, at + size, place.height() - at);
+            beats.setCallback(this);
+            beats.start();
+        }
         drawing = true;
     }
 
@@ -167,7 +179,7 @@ class Pad extends View {
         } else {
             track = MusicWidget.track;
             gone = to;
-            if (to < 0) player.getTransportControls().skipToNext(); else player.getTransportControls().skipToPrevious();
+            MediaListener.press(touch, to < 0 ? MediaListener.NEXT : MediaListener.PREVIOUS);
             Tap.later(touch);
             slide(to * place.width(), () -> {
                 if (gone == 0) return;
@@ -205,6 +217,7 @@ class Pad extends View {
         gone = 0;
         moved = 0;
         face = behind = other = null;
+        beats = null;
         invalidate();
     }
 
@@ -228,7 +241,9 @@ class Pad extends View {
         canvas.clipPath(round);
         if (axis == UPWARDS) {
             picture(canvas, face, 0, moved);
-            picture(canvas, other, 0, moved < 0 ? moved + h : moved - h);
+            float rest = moved < 0 ? moved + h : moved - h;
+            picture(canvas, other, 0, rest);
+            beats(canvas, 0, info ? rest : moved);
             return;
         }
         boolean next = gone != 0 ? gone < 0 : moved < 0;
@@ -241,6 +256,20 @@ class Pad extends View {
         picture(canvas, behind, 0, 0);
         Face.skip(canvas, next ? w + moved / 2 : moved / 2, h / 2, w * 0.133f, next, ink);
         picture(canvas, face, moved, 0);
+        if (!info) beats(canvas, moved, 0);
+    }
+
+    @Override
+    protected boolean verifyDrawable(Drawable d) {
+        return d == beats || super.verifyDrawable(d);
+    }
+
+    private void beats(Canvas canvas, float x, float y) {
+        if (beats == null) return;
+        canvas.save();
+        canvas.translate(x, y);
+        beats.draw(canvas);
+        canvas.restore();
     }
 
     private void picture(Canvas canvas, Bitmap b, float x, float y) {

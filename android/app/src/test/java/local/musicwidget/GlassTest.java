@@ -19,22 +19,26 @@ public class GlassTest {
         return px[SIDE / 2 * SIDE + SIDE / 2];
     }
 
-    @Test public void opaqueBlackAndWhiteAtZero() {
-        int c = middle(Glass.render(plain(SIDE, 0xFFFF0000), plain(WIDE, 0xFF0000FF), SIDE, 0));
-        assertEquals(0xFF, c >>> 24);
-        assertEquals(54, c & 0xFF, 1);  // red's luminance, 0.2126
-        assertEquals(c >> 16 & 0xFF, c & 0xFF);
+    @Test public void theCoverKeepsItsColors() {
+        assertEquals(0xFFFF0000, middle(Glass.render(plain(SIDE, 0xFFFF0000), plain(WIDE, 0xFF0000FF), SIDE, 0)));
+        assertEquals(0xFFFF0000, middle(Glass.render(plain(SIDE, 0xFFFF0000), null, SIDE, 0)));
     }
 
-    @Test public void darkCoverLetsTheWallpaperThrough() {
+    @Test public void theWallpaperShowsThrough() {
         int c = middle(Glass.render(plain(SIDE, 0xFF000000), plain(WIDE, 0xFF0000FF), SIDE, 1));
-        assertTrue(Integer.toHexString(c), (c & 0xFF) > 240 && (c >> 16 & 0xFF) < 40);
+        assertTrue(Integer.toHexString(c), (c & 0xFF) > 190 && (c >> 16 & 0xFF) < 40);
+    }
+
+    @Test public void theEdgeIsClearEvenWithAnOpaqueCover() {
+        int c = Glass.render(plain(SIDE, 0xFFFF0000), plain(WIDE, 0xFF0000FF), SIDE, 0)[SIDE / 2 * SIDE + 4];
+        assertTrue(Integer.toHexString(c), (c & 0xFF) > 200 && (c >> 16 & 0xFF) < 150);
     }
 
     @Test public void withoutTheWallpaperTheGlassIsSeeThrough() {
         int[] px = Glass.render(plain(SIDE, 0xFF000000), null, SIDE, 1);
-        assertTrue(middle(px) >>> 24 < 40);
+        assertTrue("" + (middle(px) >>> 24), middle(px) >>> 24 < 70);
         assertEquals(0, px[0]);  // outside the rounded corner
+        assertTrue(middle(Glass.render(null, null, SIDE, 1)) >>> 24 < 30);  // bare glass
     }
 
     @Test public void theEdgesBendTheWallpaper() {

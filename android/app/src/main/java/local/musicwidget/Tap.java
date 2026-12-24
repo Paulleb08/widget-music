@@ -26,7 +26,7 @@ public class Tap extends Activity {
             open(c);
             return;
         }
-        if (MusicWidget.playing(player)) player.getTransportControls().pause(); else player.getTransportControls().play();
+        MediaListener.press(c, MediaListener.TOGGLE);
         later(c);
     }
 

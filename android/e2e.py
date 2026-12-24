@@ -132,6 +132,10 @@ print("UPDATED OVER THE OLD VERSION")
 
 # Without the gestures' permission.
 tap(card); wait("without gestures, a tap did not play", playing, 8); time.sleep(2); shot("playing")
+dots = [[at(im, .077 + .036 * i, .914 - .036 * k)[1] for i in range(4) for k in range(1, 4)] for im in (screen() for _ in range(8))]
+between = sum(110 < g < 215 for d in dots for g in d); changes = sum(a != b for a, b in zip(dots, dots[1:]))
+print(f"EQUALIZER: {changes} changes in 8 pictures, {between} dots half lit")
+if changes < 5 or between < 4: fail(f"the equalizer is not smooth: {dots}")
 tap(card); wait("without gestures, a tap did not pause", paused, 8)
 print("TAP WORKS WITHOUT GESTURES")
 

@@ -1,18 +1,21 @@
 package local.musicwidget;
 
-// Liquid Glass on plain ARGB pixels: the wallpaper blurred and bent by the edges of the glass, the cover in
-// white as opaque as it is bright (as in Apple's clear widgets), and light catching two opposite corners.
+// Liquid Glass on plain ARGB pixels: a thick pane with rounded edges. Its edge is clear and bends what lies behind, a
+// little more for blue than for red, and light runs along it. The cover, in its own colors, lies inside and melts into the edge.
 final class Glass {
     static final float CORNER = 0.16f, MARGIN = 0.1f;  // shares of the side; wall reaches MARGIN past each edge, for the blur
 
-    // cover: side x side. wall: the wallpaper behind, (side + 2 margins) wide and high, or null if unknown.
-    // transparency 0: the cover in opaque black and white; 1: only its bright parts, the glass shows through.
+    // cover: side x side, or null for bare glass. wall: the wallpaper behind, (side + 2 margins) wide and high, or null if unknown: the edge then
+    // bends the cover's own colors, and lets the real wallpaper through.
+    // transparency 0: the cover hides the wallpaper; 1: it is a faint print on clear glass.
     static int[] render(int[] cover, int[] wall, int side, double transparency) {
-        int margin = margin(side), wide = side + 2 * margin;
-        if (wall != null) wall = blur(blur(wall, wide, side / 48), wide, side / 48);
+        int margin = wall == null ? 0 : margin(side), wide = side + 2 * margin;
+        int[] back = wall == null ? cover : wall;
+        int[] frosted = back == null ? null : blur(blur(back, wide, side / 18), wide, side / 18);
+        int[] clear = wall == null ? frosted : blur(back, wide, Math.max(1, side / 200));
         int[] out = new int[side * side];
-        double radius = CORNER * side, half = side / 2.0, bezel = 0.17 * side, rim = Math.max(1.2, side / 190.0);
-        double[] p = new double[4];  // red, green, blue, alpha, 0 to 1
+        double radius = CORNER * side, half = side / 2.0, bezel = 0.15 * side, rim = Math.max(1, side / 230.0);
+        double[] p = new double[4], q = new double[4];  // red, green, blue, alpha, 0 to 1
         for (int y = 0; y < side; y++) for (int x = 0; x < side; x++) {
             double cx = x + 0.5 - half, cy = y + 0.5 - half;
             double qx = Math.abs(cx) - (half - radius), qy = Math.abs(cy) - (half - radius);
@@ -31,25 +34,28 @@ final class Glass {
             nx *= Math.signum(cx); ny *= Math.signum(cy);
 
             double edge = Math.max(0, 1 - Math.max(0, inside) / bezel);
-            if (wall != null) {
-                double bend = 0.2 * side * (1 - Math.sqrt(1 - edge * edge));
-                sample(wall, wide, x + margin - nx * bend, y + margin - ny * bend, p);
-                double l = luminance(p[0], p[1], p[2]);
-                for (int i = 0; i < 3; i++) p[i] = Math.min(1, Math.max(0, l + (p[i] - l) * 1.25));
-                p[3] = 1;
-                over(p, 1, 0.10);
-            } else {
-                p[0] = p[1] = p[2] = 1; p[3] = 0.10;
+            double bend = 0.24 * side * (1 - Math.sqrt(1 - edge * edge));
+            double frost = smooth((inside / side - 0.03) / 0.06) * (1 - 0.8 * transparency * transparency);
+            for (int i = 0; i < 3; i++) {
+                if (back == null) { p[i] = 1; continue; }
+                double far = bend * (0.93 + 0.07 * i), sx = x + margin - nx * far, sy = y + margin - ny * far;
+                p[i] = sample(clear, wide, sx, sy, i) * (1 - frost) + sample(frosted, wide, sx, sy, i) * frost;
             }
-            int c = cover[y * side + x];
-            double light = luminance((c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0);
-            over(p, light, 1 - transparency);
-            over(p, 1, 0.8 * transparency * light);
+            double l = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+            for (int i = 0; i < 3; i++) p[i] = Math.min(1, Math.max(0, l + (p[i] - l) * 1.3));
+            p[3] = wall != null ? 1 : back == null ? 0 : 0.2 * (1 - transparency) + 0.35 * edge;
+            over(p, 1, 0.07);
 
-            double facing = Math.abs(nx + ny) / Math.sqrt(2);  // 1 at the top left and bottom right corners, 0 at the others
-            over(p, 0, 0.10 * edge * edge);
-            over(p, 1, 0.22 * Math.pow(edge, 3) * facing);
-            over(p, 1, Math.exp(-Math.pow((inside - rim * 0.6) / rim, 2)) * (0.18 + 0.72 * Math.pow(facing, 1.5)));
+            double print = cover == null ? 0 : smooth((inside / side - 0.03) / 0.03) * (1 - 0.82 * transparency);
+            if (print > 0) for (int i = 0; i < 3; i++) q[i] = sample(cover, side, x - nx * bend * 0.6, y - ny * bend * 0.6, i);
+            double a = print + p[3] * (1 - print);
+            for (int i = 0; i < 3; i++) p[i] = (q[i] * print + p[i] * p[3] * (1 - print)) / a;
+            p[3] = a;
+
+            double lit = -(nx + ny) / Math.sqrt(2), facing = Math.pow(Math.abs(lit), 1.6);  // the light comes from the top left, and out by the bottom right
+            over(p, 1, 0.32 * Math.pow(edge, 3) * (0.2 + 0.8 * facing));
+            over(p, 0, 0.22 * Math.exp(-Math.pow((inside - 3.5 * rim) / (1.6 * rim), 2)));  // a hairline of shade, or the rim is lost on white
+            over(p, 1, Math.exp(-Math.pow((inside - rim) / rim, 2)) * (0.25 + 0.7 * facing));
             out[y * side + x] = (int) Math.round(255 * p[3] * Math.min(1, inside + 0.5)) << 24
                     | (int) Math.round(255 * p[0]) << 16 | (int) Math.round(255 * p[1]) << 8 | (int) Math.round(255 * p[2]);
         }
@@ -60,8 +66,10 @@ final class Glass {
         return (int) (side * MARGIN);
     }
 
-    private static double luminance(double r, double g, double b) {
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    // From 0 to 1, without corners.
+    private static double smooth(double v) {
+        v = Math.min(1, Math.max(0, v));
+        return v * v * (3 - 2 * v);
     }
 
     // Lays a gray over the pixel.
@@ -72,15 +80,12 @@ final class Glass {
         p[3] = a;
     }
 
-    private static void sample(int[] px, int w, double x, double y, double[] p) {
-        int x0 = Math.min(w - 2, Math.max(0, (int) x)), y0 = Math.min(w - 2, Math.max(0, (int) y));
+    // One color (0 red, 1 green, 2 blue) between four pixels.
+    private static double sample(int[] px, int w, double x, double y, int color) {
+        int x0 = Math.min(w - 2, Math.max(0, (int) x)), y0 = Math.min(w - 2, Math.max(0, (int) y)), at = y0 * w + x0, s = 16 - 8 * color;
         double fx = Math.min(1, Math.max(0, x - x0)), fy = Math.min(1, Math.max(0, y - y0));
-        int a = px[y0 * w + x0], b = px[y0 * w + x0 + 1], c = px[(y0 + 1) * w + x0], d = px[(y0 + 1) * w + x0 + 1];
-        for (int i = 0; i < 3; i++) {
-            int s = 16 - 8 * i;
-            p[i] = (((a >> s & 255) * (1 - fx) + (b >> s & 255) * fx) * (1 - fy)
-                    + ((c >> s & 255) * (1 - fx) + (d >> s & 255) * fx) * fy) / 255;
-        }
+        return (((px[at] >> s & 255) * (1 - fx) + (px[at + 1] >> s & 255) * fx) * (1 - fy)
+                + ((px[at + w] >> s & 255) * (1 - fx) + (px[at + w + 1] >> s & 255) * fx) * fy) / 255;
     }
 
     // A box blur, across then down (the second pass reads the first one's transposed result).

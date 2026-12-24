@@ -108,13 +108,10 @@ public class MusicWidget extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.face, drawn);
         v.removeAllViews(R.id.beats);
         if (playing(player) && "nothing".equals(style(c)) && !info(c)) {
-            RemoteViews beats = new RemoteViews(c.getPackageName(), R.layout.beats);
             size(v, R.id.beats, side * Face.BEAT_SIZE);
             v.setViewLayoutMargin(R.id.beats, RemoteViews.MARGIN_START, side * Face.BEAT_AT, TypedValue.COMPLEX_UNIT_DIP);
             v.setViewLayoutMargin(R.id.beats, RemoteViews.MARGIN_BOTTOM, side * Face.BEAT_AT, TypedValue.COMPLEX_UNIT_DIP);
-            int[] frames = {R.id.beat0, R.id.beat1, R.id.beat2, R.id.beat3, R.id.beat4};
-            for (int i = 0; i < frames.length; i++) beats.setImageViewBitmap(frames[i], Face.beat(px, Face.BEATS[i]));
-            v.addView(R.id.beats, beats);
+            v.addView(R.id.beats, new RemoteViews(c.getPackageName(), R.layout.beats));
         }
         // An activity, not a broadcast: phones that keep apps from running in the background (Xiaomi) block those.
         // Mutable: the launcher adds the widget's place on the screen.
