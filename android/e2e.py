@@ -112,7 +112,7 @@ def skip(dx, n, what, ms=200):
     wait(what + ": no pad", lambda: pad() == card); swipe(dx, 0, ms); track(n, what)
 
 # As on a phone with the published version: its widget on the Home Screen, then this version over it.
-sh("wm size 1080x2400; wm density 420; settings put global hide_error_dialogs 1; settings put global animator_duration_scale 1; settings put secure long_press_timeout 400"); time.sleep(5)
+sh("logcat -G 16M; wm size 1080x2400; wm density 420; settings put global hide_error_dialogs 1; settings put global animator_duration_scale 1; settings put secure long_press_timeout 400"); time.sleep(5)
 sh(FAKE); time.sleep(2)
 music("pause")
 print(adb("install", "-r", "old.apk"), sh("dumpsys package local.musicwidget | grep versionCode"))
@@ -198,7 +198,7 @@ def gestures():
     # A long press is still the launcher's.
     sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(3); shot("long-press")
     if pad(): fail("the pad is in the way after a long press")
-    if not find(r'(?i)resize|text="(Remove|Widget settings|Reconfigure)"'): fail("a long press did not reach the launcher")
+    if not find(r'(?i)resize|widget settings|reconfigure|text="Remove"'): fail("a long press did not reach the launcher")
     sh("input keyevent HOME"); time.sleep(11); wait("no pad after a long press", home_widget, 40)
     track(1, "long press")
     print("GESTURES WORK")
@@ -210,7 +210,7 @@ def gestures():
     kill(); tap(card); wait("killed, without gestures: a tap did nothing", playing, 8)
     sh("settings put secure enabled_accessibility_services local.musicwidget/local.musicwidget.Touch; settings put secure accessibility_enabled 1")
     wait("no pad", pad); kill(); start = time.time(); wait("killed: the pad did not come back", lambda: pad() == card, 60)
-    print(f"KILLED, BACK IN {time.time() - start:.1f} s"); skip(-.7, 2, "killed"); wait("killed: the cover does not follow", lambda: shows(BLUE))
+    print(f"KILLED, BACK IN {time.time() - start:.1f} s"); time.sleep(1); skip(-.7, 2, "killed"); wait("killed: the cover does not follow", lambda: shows(BLUE))
     sh("am crash com.google.android.apps.nexuslauncher; kill -9 $(pidof com.google.android.apps.nexuslauncher)"); time.sleep(6)
     wait("launcher restarted: widget lost", home_widget, 40); track(2, "launcher restarted")
     sh("logcat -b crash -c")  # that crash was ours
@@ -265,7 +265,9 @@ def looks():
             if time.time() > end: fail(f"wallpaper {w}x{h}: the page is asked {w <= 1080}")
             print("WALLPAPER NOT READ YET"); sh("input keyevent HOME"); time.sleep(3); settings()
         if w > 1080: tap(find(id(f"page{page + 1}"))); time.sleep(2); shot("glass-page")
-        home("wallpaper"); time.sleep(3); im = shot(f"glass-wallpaper-{w}")
+        home("wallpaper")
+        for a, z in ((800, 300), (300, 800)): sh(f"input swipe {a} 1700 {z} 1700 300"); time.sleep(1)  # some launchers place a new wallpaper only then
+        home("wallpaper"); time.sleep(2); im = shot(f"glass-wallpaper-{w}")
         across, down = range(b[0], b[2]), range(b[1], b[3])
         low, right = b[1] + (b[3] - b[1]) * 3 // 4, b[0] + (b[2] - b[0]) * 3 // 4
         real = edge([im.getpixel((i, b[1] - 20))[0] for i in across]), edge([im.getpixel((b[0] - 20, i))[1] for i in down])

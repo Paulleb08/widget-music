@@ -97,7 +97,6 @@ public class Touch extends AccessibilityService {
 
     @Override
     public void onConfigurationChanged(Configuration now) {
-        show(new ArrayList<>());
         resized();
         MusicWidget.refresh(this);  // also when dark mode comes or goes
     }
